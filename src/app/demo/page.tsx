@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { ReportView } from "@/components/ReportView";
 import { todayInTz } from "@/lib/dates";
 import { buildDemoReport } from "@/lib/demo";
+import { monthCopy } from "@/lib/report-copy";
 
 /** Gerada de novo a cada hora: o mês mostrado acompanha o calendário sem precisar publicar de novo. */
 export const revalidate = 3600;
@@ -30,7 +31,7 @@ export default function DemoPage() {
   return (
     <ReportView
       clientName={demo.clientName}
-      month={demo.month}
+      copy={monthCopy(demo.report)}
       report={demo.report}
       budget={demo.budget}
       result={demo.result}

@@ -1,18 +1,26 @@
 /** Cálculos e textos do relatório do cliente (a "carta do mês"). */
-import { addDays, dayOfMonth } from "./dates";
-import { brl, brl0, change, cpl, pct } from "./format";
+import { addDays, dayOfMonth, monthKey } from "./dates";
+import { brl, brl0, change, cpl, dayMonth, pct } from "./format";
 import type { DayTotals, Totals } from "./metrics";
 
 export type Week = { label: string; from: string; to: string; conversions: number; cost: number; clicks: number };
 
-/** Blocos de 7 dias a partir do dia 1 do mês, até `to`. Semanas sem dados entram zeradas. */
-export function weeklyTotals(daily: DayTotals[], from: string, to: string): Week[] {
+/** Blocos de `size` dias (7 por padrão) a partir de `from`, até `to`. Blocos sem dados entram zerados. */
+export function weeklyTotals(daily: DayTotals[], from: string, to: string, size = 7): Week[] {
   const weeks: Week[] = [];
-  for (let start = from; start <= to; start = addDays(start, 7)) {
-    const end = addDays(start, 6) < to ? addDays(start, 6) : to;
+  for (let start = from; start <= to; start = addDays(start, size)) {
+    const end = addDays(start, size - 1) < to ? addDays(start, size - 1) : to;
     const days = daily.filter((d) => d.date >= start && d.date <= end);
+    const label =
+      size === 1
+        ? dayMonth(start)
+        : start === end
+          ? `${dayOfMonth(start)}`
+          : monthKey(start) === monthKey(end)
+            ? `${dayOfMonth(start)} a ${dayOfMonth(end)}`
+            : `${dayMonth(start)} a ${dayMonth(end)}`;
     weeks.push({
-      label: `${dayOfMonth(start)} a ${dayOfMonth(end)}`,
+      label,
       from: start,
       to: end,
       conversions: days.reduce((a, d) => a + d.conversions, 0),
@@ -23,11 +31,15 @@ export function weeklyTotals(daily: DayTotals[], from: string, to: string): Week
   return weeks;
 }
 
-/** Comparação com o mês anterior em uma frase. Null quando não há com o que comparar. */
-export function comparison(t: Pick<Totals, "conversions" | "cost">, p: Pick<Totals, "conversions" | "cost">, prevName: string) {
+/**
+ * Comparação com o período anterior em uma frase. Null quando não há com o que comparar.
+ * `when` já vem com a preposição: "em outubro", "no 1º ciclo".
+ */
+export function comparison(t: Pick<Totals, "conversions" | "cost">, p: Pick<Totals, "conversions" | "cost">, when: string) {
   if (p.cost === 0 && p.conversions === 0) return null;
   if (p.conversions === 0) {
-    return t.conversions > 0 ? { text: `Em ${prevName} nenhum contato tinha vindo pelos anúncios.`, better: true } : null;
+    const start = when.charAt(0).toUpperCase() + when.slice(1);
+    return t.conversions > 0 ? { text: `${start} nenhum contato tinha vindo pelos anúncios.`, better: true } : null;
   }
   const count = change(t.conversions, p.conversions) ?? 0;
   const nowCost = cpl(t.cost, t.conversions);
@@ -35,11 +47,11 @@ export function comparison(t: Pick<Totals, "conversions" | "cost">, p: Pick<Tota
   const cost = nowCost !== null && prevCost !== null ? change(nowCost, prevCost) : null;
   const same = (x: number) => Math.abs(x) < 0.005;
   if (same(count) && cost !== null && same(cost)) {
-    return { text: `A mesma quantidade de contatos que em ${prevName}, pelo mesmo custo.`, better: true };
+    return { text: `A mesma quantidade de contatos que ${when}, pelo mesmo custo.`, better: true };
   }
   const countPart = same(count)
-    ? `A mesma quantidade de contatos que em ${prevName}`
-    : `${pct(Math.abs(count), 0)} ${count > 0 ? "mais" : "menos"} contatos que em ${prevName}`;
+    ? `A mesma quantidade de contatos que ${when}`
+    : `${pct(Math.abs(count), 0)} ${count > 0 ? "mais" : "menos"} contatos que ${when}`;
   let costPart = "";
   if (cost !== null) {
     costPart = same(cost) ? ", pelo mesmo custo" : `, e cada um saiu ${pct(Math.abs(cost), 0)} ${cost > 0 ? "mais caro" : "mais barato"}`;

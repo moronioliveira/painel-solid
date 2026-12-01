@@ -22,24 +22,24 @@ describe("semanas do mês", () => {
 
 describe("comparação com o mês anterior", () => {
   it("fala de quantidade e de custo em palavras simples", () => {
-    const c = comparison({ ...ZERO, conversions: 75, cost: 1000 }, { ...ZERO, conversions: 62, cost: 1000 }, "setembro");
+    const c = comparison({ ...ZERO, conversions: 75, cost: 1000 }, { ...ZERO, conversions: 62, cost: 1000 }, "em setembro");
     expect(c).toEqual({ text: "21% mais contatos que em setembro, e cada um saiu 17% mais barato.", better: true });
   });
   it("piora", () => {
-    const c = comparison({ ...ZERO, conversions: 10, cost: 1000 }, { ...ZERO, conversions: 20, cost: 1000 }, "setembro");
+    const c = comparison({ ...ZERO, conversions: 10, cost: 1000 }, { ...ZERO, conversions: 20, cost: 1000 }, "em setembro");
     expect(c).toEqual({ text: "50% menos contatos que em setembro, e cada um saiu 100% mais caro.", better: false });
   });
   it("sem mês anterior não inventa comparação", () => {
-    expect(comparison({ ...ZERO, conversions: 5, cost: 100 }, { ...ZERO }, "setembro")).toBeNull();
+    expect(comparison({ ...ZERO, conversions: 5, cost: 100 }, { ...ZERO }, "em setembro")).toBeNull();
   });
   it("mês anterior sem contatos", () => {
-    expect(comparison({ ...ZERO, conversions: 5, cost: 100 }, { ...ZERO, cost: 80 }, "setembro")).toEqual({
+    expect(comparison({ ...ZERO, conversions: 5, cost: 100 }, { ...ZERO, cost: 80 }, "em setembro")).toEqual({
       text: "Em setembro nenhum contato tinha vindo pelos anúncios.",
       better: true,
     });
   });
   it("igual", () => {
-    expect(comparison({ ...ZERO, conversions: 10, cost: 100 }, { ...ZERO, conversions: 10, cost: 100 }, "setembro")?.text).toBe(
+    expect(comparison({ ...ZERO, conversions: 10, cost: 100 }, { ...ZERO, conversions: 10, cost: 100 }, "em setembro")?.text).toBe(
       "A mesma quantidade de contatos que em setembro, pelo mesmo custo.",
     );
   });

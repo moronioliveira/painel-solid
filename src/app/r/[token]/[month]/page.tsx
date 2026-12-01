@@ -9,8 +9,10 @@ import { searchTermSummary, topTerms, weightedReach } from "@/lib/ads-extras";
 import { reportIsOpen } from "@/lib/access";
 import { getClientByReportToken } from "@/lib/clients";
 import { isMonthKey, monthEnd, todayInTz } from "@/lib/dates";
+import { monthName } from "@/lib/format";
 import { monthsWithData } from "@/lib/metrics";
 import { buildMonthlyReport } from "@/lib/report";
+import { monthCopy } from "@/lib/report-copy";
 import { listResults } from "@/lib/results";
 
 export const metadata: Metadata = { title: "Relatório de anúncios", robots: { index: false, follow: false } };
@@ -49,15 +51,15 @@ export default async function ReportPage(props: PageProps<"/r/[token]/[month]">)
   return (
     <ReportView
       clientName={client.name}
-      month={month}
+      copy={monthCopy(report)}
       report={report}
       budget={client.monthlyBudget}
       result={result}
       reach={weightedReach(reachRows)}
       topTerms={topTerms(searchTermSummary(termRows))}
       today={today}
-      older={older ? { month: older, href: `/r/${token}/${older}` } : undefined}
-      newer={newer ? { month: newer, href: `/r/${token}/${newer}` } : undefined}
+      older={older ? { label: `Mês anterior (${monthName(older)})`, href: `/r/${token}/${older}` } : undefined}
+      newer={newer ? { label: `Mês seguinte (${monthName(newer)})`, href: `/r/${token}/${newer}` } : undefined}
     />
   );
 }

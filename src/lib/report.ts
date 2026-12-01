@@ -4,19 +4,28 @@ import { addDays, addMonths, dayOfMonth, daysInMonth, monthEnd, monthKey } from 
 import { brl, change, conv, cpl, fullDate, int, monthLabel, monthName, pct } from "./format";
 import { campaignTotals, dailyTotals, sumTotals, type CampaignTotals, type DayTotals, type Totals } from "./metrics";
 
-export type MonthlyReport = {
-  month: string;
+/** Números de um período do relatório do cliente (mês ou ciclo de 30 dias). */
+export type PeriodReport = {
   from: string;
   to: string;
-  /** Mês ainda em andamento: os números vão até `to`. */
+  /** Período ainda em andamento: os números vão até `to`. */
   partial: boolean;
   totals: Totals;
-  prevMonth: string;
   prevTotals: Totals;
   daily: DayTotals[];
   campaigns: CampaignTotals[];
+};
+
+export type MonthlyReport = PeriodReport & {
+  month: string;
+  prevMonth: string;
   summary: string[];
 };
+
+/** Mês que o link curto abre: o último já fechado; sem nenhum, o atual. `months` vem do mais recente ao mais antigo. */
+export function defaultReportMonth(months: string[], today: string): string | undefined {
+  return months.find((m) => m < monthKey(today)) ?? months[0];
+}
 
 /** Relatório de um mês. Devolve null para mês futuro. */
 export async function buildMonthlyReport(
