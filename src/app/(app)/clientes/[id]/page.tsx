@@ -95,6 +95,7 @@ export default async function ClientPage(props: PageProps<"/clientes/[id]">) {
         </div>
         <div className="flex flex-wrap gap-2">
           <Link href={`/r/${client.reportToken}`} className="btn btn-quiet" target="_blank">Abrir relatório</Link>
+          <Link href={`/r/${client.reportToken}/ciclo`} className="btn btn-quiet" target="_blank" prefetch={false}>Relatório de 30 dias</Link>
           <Link href={`/clientes/${client.id}/config`} className="btn btn-quiet">Configuração</Link>
         </div>
       </div>

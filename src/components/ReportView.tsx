@@ -3,17 +3,18 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { PrintButton } from "@/components/PrintButton";
 import type { Reach } from "@/lib/ads-extras";
-import { brl, conv, dayMonth, fullDate, int, monthLabel, monthName } from "@/lib/format";
-import type { MonthlyReport } from "@/lib/report";
+import { brl, conv, dayMonth, fullDate, int } from "@/lib/format";
+import type { PeriodReport } from "@/lib/report";
+import type { ReportCopy } from "@/lib/report-copy";
 import { cleanCampaignName, comparison, moneyShort, weeklyTotals } from "@/lib/report-view";
 import { businessMetrics, type ResultInput } from "@/lib/results";
 
-type MonthLink = { month: string; href: string };
+type PeriodLink = { label: string; href: string };
 
 /**
- * O relatório mensal como o cliente vê: uma "carta do mês" que responde primeiro
+ * O relatório como o cliente vê: uma "carta do período" que responde primeiro
  * se os anúncios trouxeram clientes e quanto custou, e depois mostra o porquê.
- * Usado pelo link do cliente e pela demonstração pública.
+ * Usado pelo link do cliente (mês ou ciclo de 30 dias) e pela demonstração pública.
  *
  * Cores dos gráficos validadas com a skill de visualização (slots 1 a 3 e rampa ordinal azul).
  */
@@ -34,7 +35,7 @@ const contatos = (n: number) => `${conv(n)} ${n === 1 ? "contato" : "contatos"}`
 
 export function ReportView({
   clientName,
-  month,
+  copy,
   report,
   budget,
   result,
@@ -46,22 +47,22 @@ export function ReportView({
   banner,
 }: {
   clientName: string;
-  month: string;
-  report: MonthlyReport;
+  copy: ReportCopy;
+  report: PeriodReport;
   budget: number | null;
   result: ResultInput | null;
   reach: Reach | null;
   topTerms: string[];
   today: string;
-  older?: MonthLink;
-  newer?: MonthLink;
+  older?: PeriodLink;
+  newer?: PeriodLink;
   banner?: ReactNode;
 }) {
   const t = report.totals;
   const costPer = t.conversions > 0 ? t.cost / t.conversions : null;
-  const prevName = report.partial ? `os mesmos dias de ${monthName(report.prevMonth)}` : monthName(report.prevMonth);
-  const cmp = comparison(t, report.prevTotals, prevName);
-  const weeks = weeklyTotals(report.daily, report.from, report.to);
+  const cmp = comparison(t, report.prevTotals, copy.compareWith);
+  const byDay = copy.bucketDays === 1;
+  const weeks = weeklyTotals(report.daily, report.from, report.to, copy.bucketDays);
   const bestWeek = [...weeks].sort((a, b) => b.conversions - a.conversions)[0];
   const maxWeek = Math.max(1, ...weeks.map((w) => w.conversions));
   // Quem trouxe mais contatos primeiro: é o que importa para o cliente.
@@ -78,7 +79,6 @@ export function ReportView({
     : [];
   const maxFunnel = Math.max(1, ...funnel.map((f) => f.value));
   const budgetShare = budget && budget > 0 && t.cost > 0 ? t.cost / budget : null;
-  const period = report.partial ? `de ${dayMonth(report.from)} a ${dayMonth(report.to)}` : `em ${monthName(month)}`;
 
   return (
     <div className="min-h-screen bg-white text-ink">
@@ -92,31 +92,29 @@ export function ReportView({
       </header>
 
       <main className="mx-auto max-w-[720px] px-5 pb-16 sm:px-8 lg:max-w-[1120px] print:max-w-none print:pb-0">
-        <nav className="no-print flex flex-wrap items-center justify-between gap-3 pt-5 text-sm" aria-label="Meses">
+        <nav className="no-print flex flex-wrap items-center justify-between gap-3 pt-5 text-sm" aria-label="Outros períodos">
           <div className="flex flex-wrap gap-x-5 gap-y-1">
-            {older && <Link href={older.href} className="underline underline-offset-4">Mês anterior ({monthName(older.month)})</Link>}
-            {newer && <Link href={newer.href} className="underline underline-offset-4">Mês seguinte ({monthName(newer.month)})</Link>}
+            {older && <Link href={older.href} className="underline underline-offset-4">{older.label}</Link>}
+            {newer && <Link href={newer.href} className="underline underline-offset-4">{newer.label}</Link>}
           </div>
           <PrintButton />
         </nav>
 
         {/* Para quem é e de quando */}
         <div className="pt-8 sm:pt-10 print:pt-4">
-          <p className="text-[15px] text-ink-2 first-letter:uppercase">Relatório de anúncios no Google, {monthLabel(month)}</p>
+          <p className="text-[15px] text-ink-2">{copy.eyebrow}</p>
           <h1 className="mt-1 text-[27px] font-semibold leading-tight tracking-tight sm:text-[34px]">{clientName}</h1>
-          {report.partial && (
-            <p className="mt-2 text-[15px] text-ink-2">Mês em andamento: números de {fullDate(report.from)} a {fullDate(report.to)}.</p>
-          )}
+          {copy.note && <p className="mt-2 text-[15px] text-ink-2">{copy.note}</p>}
         </div>
 
         {/* A resposta: os anúncios trouxeram clientes? quanto custou? */}
         <section className="avoid-break mt-10 border-t-2 border-ink pt-8 print:mt-6 print:pt-5" aria-labelledby="resposta">
-          <h2 id="resposta" className="sr-only">Resultado do mês</h2>
+          <h2 id="resposta" className="sr-only">Resultado do período</h2>
           <div className="lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-end lg:gap-16">
           <p className="flex flex-wrap items-baseline gap-x-4 lg:block">
             <span className="font-display text-[72px] font-semibold leading-[0.9] tracking-[-0.04em] sm:text-[104px] print:text-[64px]">{conv(t.conversions)}</span>
             <span className="text-[21px] font-medium leading-snug sm:text-[27px] lg:mt-3 lg:block lg:max-w-[22ch]">
-              {t.conversions === 1 ? "contato" : "contatos"} pelos seus anúncios no Google {period}
+              {t.conversions === 1 ? "contato" : "contatos"} pelos seus anúncios no Google {copy.headline}
             </span>
           </p>
           <div>
@@ -185,21 +183,21 @@ export function ReportView({
           </section>
         )}
 
-        {/* Como foi o mês */}
-        <section className={`mt-14 print:mt-7 ${hasResult ? "" : "lg:col-span-2"}`} aria-labelledby="mes">
-          <h2 id="mes" className="text-[21px] font-semibold tracking-tight">Como foi o mês</h2>
+        {/* Como foi o período */}
+        <section className={`mt-14 print:mt-7 ${hasResult ? "" : "lg:col-span-2"}`} aria-labelledby="periodo">
+          <h2 id="periodo" className="text-[21px] font-semibold tracking-tight">{copy.detailTitle}</h2>
           <p className="mt-1 max-w-[60ch] text-[17px] leading-relaxed text-ink-2">
             Os anúncios apareceram {int(t.impressions)} vezes nas buscas e levaram {int(t.clicks)} {t.clicks === 1 ? "pessoa" : "pessoas"} ao seu site.
-            {bestWeek && bestWeek.conversions > 0 && weeks.length > 1 && <> A semana com mais contatos foi a dos dias {bestWeek.label}.</>}
+            {bestWeek && bestWeek.conversions > 0 && weeks.length > 1 && (byDay ? <> O dia com mais contatos foi {bestWeek.label}.</> : <> A semana com mais contatos foi a dos dias {bestWeek.label}.</>)}
           </p>
           <figure className="avoid-break mt-6 print:mt-3">
-            <figcaption className="text-[15px] font-medium">Contatos por semana</figcaption>
-            <ul className="mt-3 flex h-48 items-end gap-2 border-b border-line-strong sm:gap-4 print:h-32" aria-label="Contatos por semana">
+            <figcaption className="text-[15px] font-medium">Contatos por {byDay ? "dia" : "semana"}</figcaption>
+            <ul className="mt-3 flex h-48 items-end gap-2 border-b border-line-strong sm:gap-4 print:h-32" aria-label={`Contatos por ${byDay ? "dia" : "semana"}`}>
               {weeks.map((w) => (
                 <li
                   key={w.from}
                   className="flex h-full min-w-0 flex-1 flex-col items-center justify-end"
-                  title={`Dias ${w.label}: ${contatos(w.conversions)}, ${moneyShort(w.cost)} investidos`}
+                  title={`${byDay ? "Dia" : "Dias"} ${w.label}: ${contatos(w.conversions)}, ${moneyShort(w.cost)} investidos`}
                 >
                   <span className="mb-1.5 text-[15px] font-semibold">{conv(w.conversions)}</span>
                   <span
@@ -207,7 +205,7 @@ export function ReportView({
                     style={{ height: `${(w.conversions / maxWeek) * 78}%`, minHeight: w.conversions > 0 ? 4 : 0, background: C.series }}
                     aria-hidden
                   />
-                  <span className="sr-only">Dias {w.label}: {contatos(w.conversions)}</span>
+                  <span className="sr-only">{byDay ? "Dia" : "Dias"} {w.label}: {contatos(w.conversions)}</span>
                 </li>
               ))}
             </ul>
@@ -299,7 +297,7 @@ export function ReportView({
             {budgetShare !== null && budget && (
               <div className="mt-7">
                 <p className="max-w-[60ch] text-[17px] leading-relaxed">
-                  {report.partial ? "Até agora foram usados" : "Foram usados"} <strong>{moneyShort(t.cost)}</strong> da verba de {moneyShort(budget)} combinada para o mês.
+                  {report.partial ? "Até agora foram usados" : "Foram usados"} <strong>{moneyShort(t.cost)}</strong> da verba de {moneyShort(budget)} combinada para {copy.budgetScope}.
                 </p>
                 <span
                   className="print-exact mt-3 block h-2 overflow-hidden rounded-full"
