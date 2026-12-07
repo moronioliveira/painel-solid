@@ -1,5 +1,7 @@
 # Painel Solid
 
+> 🔗 **Sistema no ar (demonstração):** https://painel-solid.vercel.app/demo
+
 Painel de clientes de Google Ads da Solid Solutions: visão geral de todos os clientes,
 alertas automáticos e relatório mensal com link de leitura. O desenho aprovado está em
 [`docs/desenho.md`](docs/desenho.md).
