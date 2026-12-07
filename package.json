@@ -13,7 +13,8 @@
     "demo": "tsx scripts/demo.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "plano": "tsx scripts/plano.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.16",

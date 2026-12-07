@@ -8,12 +8,15 @@ import { getDb } from "@/db";
 import { openAlerts } from "@/lib/alerts/sync";
 import { requireUser } from "@/lib/auth/session";
 import { getTheme, themeClass } from "@/lib/theme";
+import { todayInTz } from "@/lib/dates";
+import { loadPlan, planBadge } from "@/lib/plans";
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const user = await requireUser();
   const db = await getDb();
   const alertCount = (await openAlerts(db, user.workspaceId)).length;
   const theme = await getTheme();
+  const plan = await loadPlan(db, user.workspaceId, new Date(), todayInTz(user.timezone));
 
   return (
     <div id="app-theme" className={`${themeClass(theme)} isolate min-h-screen text-ink`}>
@@ -41,6 +44,12 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
               {alertCount > 0 && (
                 <span className="num rounded-full bg-brand px-1.5 text-xs leading-5 font-bold text-on-brand">{alertCount}</span>
               )}
+            </NavLink>
+            <NavLink href="/conta">
+              Conta
+              <span className={`hidden rounded-full px-2 text-[11px] leading-5 font-semibold sm:inline ${plan.source === "free" ? "bg-white/10 text-white/80" : "bg-[image:var(--brand-gradient)] text-on-brand"}`}>
+                {planBadge(plan)}
+              </span>
             </NavLink>
           </nav>
           <div className="ml-auto flex shrink-0 items-center gap-2 text-sm sm:gap-4">

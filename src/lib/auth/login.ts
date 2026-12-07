@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { and, eq, gte, lt, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { loginAttempts, users, workspaces } from "@/db/schema";
+import { TRIAL_DAYS } from "../plans";
 import { hashPassword, MIN_PASSWORD, verifyPassword } from "./password";
 
 const WINDOW_MS = 15 * 60_000;
@@ -48,7 +49,7 @@ export async function upsertUser(
     return { created: false, userId: existing.id };
   }
   let [ws] = await db.select().from(workspaces).limit(1);
-  if (!ws) [ws] = await db.insert(workspaces).values({ name: input.workspaceName ?? "Solid Solutions" }).returning();
+  if (!ws) [ws] = await db.insert(workspaces).values({ name: input.workspaceName ?? "Minha agência" }).returning();
   const [user] = await db
     .insert(users)
     .values({ workspaceId: ws.id, email, name: input.name ?? email.split("@")[0], passwordHash })
@@ -93,7 +94,9 @@ export async function signUp(
   const passwordHash = await hashPassword(input.password);
   try {
     const userId = await db.transaction(async (tx) => {
-      const [ws] = await tx.insert(workspaces).values({ name: workspaceName }).returning();
+      // Conta nova começa no grátis com o Pro liberado durante o teste.
+      const trialEndsAt = new Date(now.getTime() + TRIAL_DAYS * 86_400_000);
+      const [ws] = await tx.insert(workspaces).values({ name: workspaceName, trialEndsAt }).returning();
       const [user] = await tx.insert(users).values({ workspaceId: ws.id, email, name, passwordHash }).returning();
       return user.id;
     });

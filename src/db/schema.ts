@@ -11,11 +11,23 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-/** Dono dos dados. Hoje só existe um; cada conta vendida no futuro vira um workspace. */
+/** Conta de um freelancer ou agência: dono dos dados, do plano e da marca do relatório. */
 export const workspaces = pgTable("workspaces", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
   timezone: text("timezone").notNull().default("America/Sao_Paulo"),
+  /** Plano assinado: free | pro | studio (ver src/lib/plans.ts). */
+  plan: text("plan").notNull().default("free"),
+  /** Último dia pago do plano. Vazio = sem vencimento (conta da casa ou ativada à mão sem prazo). */
+  planUntil: date("plan_until", { mode: "string" }),
+  /** Fim do teste grátis do Pro, dado no cadastro. */
+  trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }),
+  /** Marca que aparece no relatório do cliente (planos pagos). Vazio = nome do workspace. */
+  brandName: text("brand_name"),
+  /** Cor da linha de destaque do relatório (#rrggbb). */
+  brandColor: text("brand_color"),
+  /** Logo do relatório: imagem em data URL (até 200 KB) ou caminho de arquivo do próprio painel. */
+  brandLogo: text("brand_logo"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

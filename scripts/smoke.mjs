@@ -39,7 +39,10 @@ await check("tela de login", "/login", {}, status(200));
 await check("demonstração pública", "/demo", {}, (res, text) =>
   res.status !== 200 ? `status ${res.status}` : text.includes("Exemplo com dados fictícios") ? null : "texto da demonstração não apareceu",
 );
-await check("painel sem login manda para o login", "/", {}, (res) =>
+await check("visitante sem login vê a página de venda", "/", {}, (res, text) =>
+  res.status !== 200 ? `status ${res.status}` : text.includes("Começar grátis") ? null : "página de venda não apareceu",
+);
+await check("tela do painel sem login manda para o login", "/alertas", {}, (res) =>
   res.status === 307 && (res.headers.get("location") || "").endsWith("/login") ? null : `status ${res.status}`,
 );
 await check("link de relatório inexistente", "/r/link-que-nao-existe-123456", {}, status(404));

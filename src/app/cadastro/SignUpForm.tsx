@@ -3,22 +3,24 @@
 import { useActionState } from "react";
 import { signUpAction, type FormState } from "@/app/actions";
 
-export function SignUpForm() {
+export function SignUpForm({ inviteRequired }: { inviteRequired: boolean }) {
   const [state, action, pending] = useActionState<FormState, FormData>(signUpAction, {});
   const v = state.values ?? {};
   return (
     <form action={action} className="mt-6 space-y-4">
-      <div>
-        <label htmlFor="invite" className="label">Código de convite</label>
-        <input id="invite" name="invite" required autoComplete="off" defaultValue={v.invite} aria-describedby="invite-hint" className="field" />
-        <p id="invite-hint" className="mt-1 text-xs text-ink-2">O cadastro é só para convidados da Solid Solutions.</p>
-      </div>
+      {inviteRequired && (
+        <div>
+          <label htmlFor="invite" className="label">Código de convite</label>
+          <input id="invite" name="invite" required autoComplete="off" defaultValue={v.invite} aria-describedby="invite-hint" className="field" />
+          <p id="invite-hint" className="mt-1 text-xs text-ink-2">Por enquanto, o cadastro é só para convidados.</p>
+        </div>
+      )}
       <div>
         <label htmlFor="name" className="label">Seu nome</label>
         <input id="name" name="name" autoComplete="name" required maxLength={120} defaultValue={v.name} className="field" />
       </div>
       <div>
-        <label htmlFor="workspaceName" className="label">Nome da agência ou empresa</label>
+        <label htmlFor="workspaceName" className="label">Nome da sua agência ou do seu trabalho</label>
         <input id="workspaceName" name="workspaceName" autoComplete="organization" required maxLength={120} defaultValue={v.workspaceName} className="field" />
       </div>
       <div>

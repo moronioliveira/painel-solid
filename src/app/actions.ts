@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db";
-import { clients } from "@/db/schema";
+import { clients, workspaces } from "@/db/schema";
 import { syncAlerts } from "@/lib/alerts/sync";
 import { checkLogin, inviteMatches, signUp } from "@/lib/auth/login";
 import { createSession, destroySession, requireUser } from "@/lib/auth/session";
@@ -18,6 +18,15 @@ import { decodeCsv, parseAdsCsv, parseNumber } from "@/lib/csv";
 import { fullDate } from "@/lib/format";
 import { ingestForClient, ingestPayloadSchema } from "@/lib/ingest";
 import { generateIngestKey, generateReportToken } from "@/lib/keys";
+import { isHexColor, LOGO_MAX_BYTES, LOGO_TYPES } from "@/lib/brand";
+import { canAddClient, loadPlan, PLANS, signupOpen } from "@/lib/plans";
+import type { SessionUser } from "@/lib/auth/session";
+
+/** Plano que vale agora para quem está logado. */
+const planOf = async (user: SessionUser) => loadPlan(await getDb(), user.workspaceId, new Date(), todayInTz(user.timezone));
+
+const limitMessage = (max: number) =>
+  `Seu plano permite ${max} ${max === 1 ? "cliente ativo" : "clientes ativos"}. Arquive um cliente ou mude de plano em Conta.`;
 
 /** `values` devolve o que foi digitado, porque o React limpa o formulário depois de cada envio. */
 export type FormState = { error?: string; ok?: string; values?: Record<string, string> };
@@ -70,10 +79,12 @@ export async function signUpAction(_: FormState, fd: FormData): Promise<FormStat
   const raw = (field: string) => (typeof fd.get(field) === "string" ? (fd.get(field) as string) : "");
   const password = raw("password");
   const values = { name, workspaceName, email, invite: text(fd, "invite") };
+  // Cadastro aberto (SIGNUP_OPEN=true) ou só com o código de convite (SIGNUP_INVITE_CODE).
+  const open = signupOpen();
   const expected = process.env.SIGNUP_INVITE_CODE;
-  if (!expected?.trim()) return { error: "O cadastro está fechado. Peça acesso à Solid Solutions.", values };
+  if (!open && !expected?.trim()) return { error: "O cadastro está fechado no momento.", values };
   if (!name || !workspaceName || !email || !password) return { error: "Preencha todos os campos.", values };
-  if (!inviteMatches(text(fd, "invite"), expected)) return { error: "Código de convite inválido.", values };
+  if (!open && !inviteMatches(text(fd, "invite"), expected)) return { error: "Código de convite inválido.", values };
   if (password !== raw("passwordConfirm")) return { error: "As duas senhas não são iguais.", values };
   const h = await headers();
   const origin = h.get("x-real-ip") ?? h.get("x-forwarded-for")?.split(",")[0].trim() ?? "desconhecido";
@@ -128,6 +139,9 @@ export async function saveClientAction(_: FormState, fd: FormData): Promise<Form
     return { values, ok: daily ? `Alterações salvas. Verba mensal calculada: R$ ${values.monthlyBudget}.` : "Alterações salvas." };
   }
 
+  const plan = await planOf(user);
+  if (!(await canAddClient(db, user.workspaceId, plan))) return { values, error: limitMessage(plan.features.maxClients) };
+
   const k = generateIngestKey();
   const [created] = await db
     .insert(clients)
@@ -174,6 +188,10 @@ export async function setActiveAction(fd: FormData): Promise<void> {
   const client = await getClient(db, user.workspaceId, text(fd, "id"));
   if (!client) return;
   const active = text(fd, "active") === "1";
+  if (active && !client.active) {
+    const plan = await planOf(user);
+    if (!(await canAddClient(db, user.workspaceId, plan))) redirect("/conta?limite=1#plano");
+  }
   await db.update(clients).set({ active }).where(eq(clients.id, client.id));
   revalidatePath("/", "layout");
   redirect(active ? `/clientes/${client.id}` : "/");
@@ -184,6 +202,7 @@ export async function saveAccessAction(_: FormState, fd: FormData): Promise<Form
   const db = await getDb();
   const client = await getClient(db, user.workspaceId, text(fd, "id"));
   if (!client) return { error: "Cliente não encontrado." };
+  if (!(await planOf(user)).features.accessControl) return { error: "O controle de acesso do cliente faz parte do plano Pro." };
   const paidRaw = text(fd, "paidUntil");
   const graceRaw = text(fd, "graceDays");
   const values = { paidUntil: paidRaw, graceDays: graceRaw };
@@ -201,6 +220,7 @@ export async function renewAccessAction(fd: FormData): Promise<void> {
   const db = await getDb();
   const client = await getClient(db, user.workspaceId, text(fd, "id"));
   if (!client) return;
+  if (!(await planOf(user)).features.accessControl) redirect("/conta#plano");
   const today = todayInTz(user.timezone);
   const from = client.paidUntil && client.paidUntil >= today ? client.paidUntil : today;
   await db.update(clients).set({ paidUntil: addMonthsClamped(from, 1) }).where(eq(clients.id, client.id));
@@ -213,6 +233,7 @@ export async function setSuspendedAction(fd: FormData): Promise<void> {
   const db = await getDb();
   const client = await getClient(db, user.workspaceId, text(fd, "id"));
   if (!client) return;
+  if (!(await planOf(user)).features.accessControl) redirect("/conta#plano");
   await db.update(clients).set({ accessSuspended: text(fd, "suspended") === "1" }).where(eq(clients.id, client.id));
   revalidatePath("/", "layout");
   redirect(`/clientes/${client.id}/config#acesso`);
@@ -268,4 +289,31 @@ export async function saveResultAction(_: FormState, fd: FormData): Promise<Form
   revalidatePath("/", "layout");
   const cleared = leads == null && deals == null && revenue == null;
   return { values, ok: cleared ? "Resultado do mês apagado." : "Resultado salvo." };
+}
+
+/** Marca do relatório (planos pagos): nome, cor e logo. Logo vazio mantém o atual; "remover" apaga. */
+export async function saveBrandAction(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const plan = await planOf(user);
+  const values = { brandName: text(fd, "brandName"), brandColor: text(fd, "brandColor") };
+  if (!plan.features.ownBrand) return { values, error: `A marca própria no relatório faz parte do plano ${PLANS.pro.name}.` };
+  if (values.brandName.length > 80) return { values, error: "O nome pode ter até 80 caracteres." };
+  if (values.brandColor && !isHexColor(values.brandColor)) return { values, error: "Cor inválida. Use o seletor de cor." };
+
+  let brandLogo: string | null | undefined;
+  if (text(fd, "removeLogo") === "1") brandLogo = null;
+  const file = fd.get("logo");
+  if (file instanceof File && file.size > 0) {
+    if (!(LOGO_TYPES as readonly string[]).includes(file.type)) return { values, error: "Envie a logo em PNG, JPG ou WebP." };
+    if (file.size > LOGO_MAX_BYTES) return { values, error: "A logo precisa ter até 200 KB. Diminua o tamanho da imagem e tente de novo." };
+    brandLogo = `data:${file.type};base64,${Buffer.from(await file.arrayBuffer()).toString("base64")}`;
+  }
+
+  const db = await getDb();
+  await db
+    .update(workspaces)
+    .set({ brandName: values.brandName || null, brandColor: values.brandColor || null, ...(brandLogo !== undefined ? { brandLogo } : {}) })
+    .where(eq(workspaces.id, user.workspaceId));
+  revalidatePath("/", "layout");
+  return { values, ok: "Marca salva. Os relatórios dos seus clientes já mostram a mudança." };
 }

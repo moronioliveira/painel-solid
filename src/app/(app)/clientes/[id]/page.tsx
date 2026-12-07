@@ -21,6 +21,9 @@ import { addMonths, dayOfMonth, daysInMonth, todayInTz } from "@/lib/dates";
 import { brl, conv, dateTime, fullDate, monthLabel, pct } from "@/lib/format";
 import { campaignTotals, dailyTotals, monthsWithData, sumTotals } from "@/lib/metrics";
 import { isPeriodKey, PERIOD_OPTIONS, resolvePeriod } from "@/lib/periods";
+import { historyStart, loadPlan } from "@/lib/plans";
+import { monthEnd } from "@/lib/dates";
+import { UpsellCard } from "@/components/UpsellCard";
 
 export const metadata: Metadata = { title: "Cliente" };
 
@@ -80,6 +83,11 @@ export default async function ClientPage(props: PageProps<"/clientes/[id]">) {
     .sort((a, b) => Number(b.severity === "critical") - Number(a.severity === "critical"));
   const resolved = history.filter((a) => a.status !== "open");
   const level = levelFromAlerts(open, client.lastIngestAt !== null);
+  const plan = await loadPlan(db, user.workspaceId, new Date(), today);
+  const insights = plan.features.searchInsights;
+  // No grátis, os relatórios mostram só os meses dentro do histórico do plano.
+  const start = historyStart(plan, today);
+  const visibleMonths = start ? months.filter((m) => monthEnd(m) >= start) : months;
   const monthSpent = period.key === "mes" ? totals.cost : null;
 
   return (
@@ -95,7 +103,13 @@ export default async function ClientPage(props: PageProps<"/clientes/[id]">) {
         </div>
         <div className="flex flex-wrap gap-2">
           <Link href={`/r/${client.reportToken}`} className="btn btn-quiet" target="_blank">Abrir relatório</Link>
-          <Link href={`/r/${client.reportToken}/ciclo`} className="btn btn-quiet" target="_blank" prefetch={false}>Relatório de 30 dias</Link>
+          {plan.features.cycleReport ? (
+            <Link href={`/r/${client.reportToken}/ciclo`} className="btn btn-quiet" target="_blank" prefetch={false}>Relatório de 30 dias</Link>
+          ) : (
+            <Link href="/conta#plano" className="btn btn-quiet" title="Disponível no plano Pro">
+              Relatório de 30 dias <span className="rounded bg-brand/15 px-1.5 py-0.5 font-mono text-[10px] tracking-wider text-accent-ink uppercase">Pro</span>
+            </Link>
+          )}
           <Link href={`/clientes/${client.id}/config`} className="btn btn-quiet">Configuração</Link>
         </div>
       </div>
@@ -135,7 +149,7 @@ export default async function ClientPage(props: PageProps<"/clientes/[id]">) {
               {[
                 ["resumo", "Resumo"],
                 ["campanhas", "Campanhas"],
-                ...(hasExtras ? [["pesquisas", "Pesquisas e palavras"], ["medicao", "Medição"]] : []),
+                ...(hasExtras && insights ? [["pesquisas", "Pesquisas e palavras"], ["medicao", "Medição"]] : []),
                 ["resultado", "Resultado no negócio"],
                 ["relatorios", "Relatórios"],
               ].map(([id, label]) => (
@@ -180,7 +194,14 @@ export default async function ClientPage(props: PageProps<"/clientes/[id]">) {
           <h2 id="campanhas" className="mt-12 mb-3 scroll-mt-32 text-[22px] font-semibold">Campanhas</h2>
           <CampaignTable campaigns={campaigns} reach={reach} />
 
-          {hasExtras ? (
+          {!insights ? (
+            <div className="mt-12">
+              <UpsellCard
+                title="Termos de pesquisa, palavras-chave e medição"
+                text="Veja o que as pessoas pesquisaram antes de clicar, onde a verba está indo sem trazer contato, o índice de qualidade das palavras-chave e se a conversão está bem configurada."
+              />
+            </div>
+          ) : hasExtras ? (
             <>
               <SearchTermsSection terms={searchTermSummary(termRows)} periodLabel={`de ${fullDate(period.from)} a ${fullDate(period.to)}`} />
               <KeywordsSection keywords={keywordRows} />
@@ -249,11 +270,14 @@ export default async function ClientPage(props: PageProps<"/clientes/[id]">) {
           <div id="relatorios" className="mt-12 grid scroll-mt-32 gap-10 lg:grid-cols-2">
             <section>
               <h2 className="mb-3 text-[22px] font-semibold">Relatórios mensais</h2>
-              {months.length === 0 ? (
+              {start && visibleMonths.length < months.length && (
+                <p className="mb-3 text-[13px] text-ink-3">No plano Grátis, aparecem os relatórios dos últimos 90 dias. <Link href="/conta#plano" className="underline underline-offset-2">Ver planos</Link></p>
+              )}
+              {visibleMonths.length === 0 ? (
                 <p className="text-sm text-ink-2">Os relatórios aparecem aqui quando houver dados.</p>
               ) : (
                 <ul className="divide-y divide-line border-y border-line text-sm">
-                  {months.slice(0, 12).map((m) => (
+                  {visibleMonths.slice(0, 12).map((m) => (
                     <li key={m} className="flex items-center justify-between py-2.5">
                       <span className="first-letter:uppercase">{monthLabel(m)}</span>
                       <Link href={`/r/${client.reportToken}/${m}`} target="_blank" className="tap px-1 underline underline-offset-4">Abrir</Link>

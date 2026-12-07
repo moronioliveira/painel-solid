@@ -16,6 +16,8 @@ import { accessLabel, accessState } from "@/lib/access";
 import { getClient } from "@/lib/clients";
 import { todayInTz } from "@/lib/dates";
 import { hashKey } from "@/lib/keys";
+import { loadPlan } from "@/lib/plans";
+import { UpsellCard } from "@/components/UpsellCard";
 
 export const metadata: Metadata = { title: "Configuração do cliente" };
 
@@ -39,6 +41,7 @@ export default async function ClientConfigPage(props: PageProps<"/clientes/[id]/
   const reportUrl = `${url}/r/${client.reportToken}`;
   const access = accessLabel(accessState(client, todayInTz(user.timezone)));
   const accessIcon = access.tone === "muted" ? "nodata" : access.tone;
+  const plan = await loadPlan(db, user.workspaceId, new Date(), todayInTz(user.timezone));
 
   return (
     <>
@@ -149,6 +152,15 @@ export default async function ClientConfigPage(props: PageProps<"/clientes/[id]/
             Controla se o link do relatório abre. Bloqueado, o link mostra só um aviso para falar com você, sem nenhum dado nem o nome do cliente.
             Ao liberar de novo, o mesmo link volta a funcionar.
           </p>
+          {!plan.features.accessControl ? (
+            <div className="mt-5">
+              <UpsellCard
+                title="Pause o relatório de quem atrasa o pagamento"
+                text="Marque até quando o cliente pagou e quantos dias de tolerância ele tem. Vencido, o link do relatório mostra só um aviso para falar com você, e volta a abrir quando você registra o pagamento."
+              />
+            </div>
+          ) : (
+          <>
           <p className="mt-4 flex items-center gap-2 text-sm font-medium">
             <SignalIcon level={accessIcon} /> {access.text}
           </p>
@@ -164,6 +176,8 @@ export default async function ClientConfigPage(props: PageProps<"/clientes/[id]/
             </form>
           </div>
           <div className="mt-6"><AccessForm client={client} /></div>
+          </>
+          )}
         </section>
 
         {/* Área de cuidado: separada do resto, no fim. */}

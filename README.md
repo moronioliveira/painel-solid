@@ -41,6 +41,7 @@ npm run usuario -- voce@email.com "uma senha com 10+ caracteres" "Seu Nome"
 | `npm run build` | Build de produção |
 | `npm run db:generate` | Gera uma migração depois de mudar `src/db/schema.ts` |
 | `npm run db:migrate` | Aplica as migrações no Postgres de produção |
+| `npm run plano -- email pro 2027-01-07` | Muda o plano de uma conta (pago até a data; sem data = sem vencimento; `free` volta ao Grátis) |
 
 ## Publicar (Vercel + Supabase)
 
@@ -65,6 +66,34 @@ painel precisa estar publicado para o envio diário funcionar.
 
 O caminho com Postgres de verdade foi testado aqui com um Postgres 16 local.
 A publicação na Vercel e no Supabase em si ainda não foi feita.
+
+## Planos e assinatura
+
+Os planos, preços e limites ficam em `src/lib/plans.ts` (fonte única da página de venda, da tela Conta e das travas).
+
+| | Grátis | Pro (R$ 59/mês) | Studio (R$ 129/mês) |
+|---|---|---|---|
+| Clientes ativos | 1 | 10 | 40 |
+| Relatório | mensal, com o selo do Painel Solid | mensal e de 30 dias, com logo, nome e cor próprios | igual ao Pro |
+| Histórico | 90 dias | tudo | tudo |
+| Bloqueio do link por falta de pagamento | não | sim | sim |
+| Termos de pesquisa, palavras-chave e medição | não | sim | sim |
+
+- Conta nova ganha 14 dias do Pro (`trial_ends_at`). Depois, cai no Grátis sem apagar nada.
+- Ao passar do limite (por exemplo, depois de cair para o Grátis), os clientes continuam guardados e visíveis;
+  só não dá para cadastrar nem reativar clientes até arquivar ou mudar de plano.
+- **Cobrança ainda é manual:** o botão "Assinar" abre o link de pagamento das variáveis abaixo; depois de receber,
+  libere o plano com `npm run plano -- email@cliente.com pro AAAA-MM-DD` (com `DATABASE_URL` de produção).
+  O plano vale até 3 dias depois da data paga.
+- As contas que já existiam antes dos planos ficam no Studio, sem vencimento, com a marca Solid Solutions (migração 0006).
+
+| Variável | Para que serve |
+|---|---|
+| `SIGNUP_OPEN` | `true` abre o cadastro para qualquer pessoa. Sem ela, o cadastro pede o código de `SIGNUP_INVITE_CODE` |
+| `CHECKOUT_URL_PRO`, `CHECKOUT_URL_STUDIO` | links de pagamento (https) dos botões "Assinar" |
+| `SALES_CONTACT_URL` | contato de vendas (https, por exemplo um link do WhatsApp), usado quando não há link de pagamento |
+
+A página de venda fica em `/site` e aparece em `/` para quem não está logado (`src/proxy.ts`).
 
 ## Como os dados entram
 
@@ -98,8 +127,8 @@ Para deixar os alertas mais ou menos sensíveis, mude `src/lib/alerts/thresholds
 ## Limites conhecidos desta versão
 
 - Login só com e-mail e senha, sem "esqueci a senha" (troque pelo `npm run usuario`).
-- O cadastro em `/cadastro` pede um código de convite, definido na variável `SIGNUP_INVITE_CODE`.
-  Sem essa variável o cadastro fica fechado (use `npm run usuario`). Cada conta tem área própria e vazia.
+- O cadastro em `/cadastro` fica aberto com `SIGNUP_OPEN=true`; sem ela, pede o código de convite de `SIGNUP_INVITE_CODE`.
+  Sem nenhuma das duas, o cadastro fica fechado (use `npm run usuario`). Cada conta tem área própria e vazia.
   Há limite de 5 cadastros por hora por endereço de rede. Não há confirmação de e-mail.
 - Acesso do cliente ao link do relatório: em Configuração > Acesso do cliente dá para suspender na hora
   ou marcar "pago até" com dias de tolerância. Bloqueado (ou cliente arquivado), o link mostra só um aviso.

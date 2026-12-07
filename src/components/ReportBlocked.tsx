@@ -1,9 +1,8 @@
-import Image from "next/image";
 
 const MESSAGES = {
   blocked: {
     title: "Relatório indisponível",
-    text: "O acesso a este relatório está pausado. Fale com a Solid Solutions para liberar de novo.",
+    text: "O acesso a este relatório está pausado. Fale com quem enviou o link para liberar de novo.",
   },
   empty: {
     title: "O relatório ainda não tem números",
@@ -18,8 +17,7 @@ export function ReportBlocked({ reason = "blocked" }: { reason?: keyof typeof ME
     <div className="flex min-h-screen flex-col bg-white">
       <header className="bg-black text-white">
         <div className="mx-auto flex max-w-[960px] items-center gap-3 px-6 py-4">
-          <Image src="/simbolo-solid.png" alt="" width={36} height={32} priority />
-          <span className="text-[15px] font-semibold tracking-tight">Solid Solutions</span>
+          <span className="text-[15px] font-semibold tracking-tight">Relatório de anúncios</span>
         </div>
         <div className="brand-rule" />
       </header>

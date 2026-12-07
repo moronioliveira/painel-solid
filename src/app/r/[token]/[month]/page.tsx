@@ -10,6 +10,8 @@ import { reportIsOpen } from "@/lib/access";
 import { getClientByReportToken } from "@/lib/clients";
 import { isMonthKey, monthEnd, todayInTz } from "@/lib/dates";
 import { monthName } from "@/lib/format";
+import { brandFor } from "@/lib/brand";
+import { effectivePlan, historyStart } from "@/lib/plans";
 import { monthsWithData } from "@/lib/metrics";
 import { buildMonthlyReport } from "@/lib/report";
 import { monthCopy } from "@/lib/report-copy";
@@ -26,8 +28,12 @@ export default async function ReportPage(props: PageProps<"/r/[token]/[month]">)
   const [ws] = await db.select().from(workspaces).where(eq(workspaces.id, client.workspaceId));
   const today = todayInTz(ws.timezone);
   if (!reportIsOpen(client, today)) return <ReportBlocked />;
-
+  const plan = effectivePlan(ws, new Date(), today);
   const monthEndDay = monthEnd(month);
+  // No grátis, meses mais antigos que o histórico do plano não abrem (o cliente vê só um aviso neutro).
+  const start = historyStart(plan, today);
+  if (start && monthEndDay < start) return <ReportBlocked />;
+
   const [report, months, results, reachRows, termRows] = await Promise.all([
     buildMonthlyReport(db, client, month, today),
     monthsWithData(db, client.id),
@@ -56,7 +62,8 @@ export default async function ReportPage(props: PageProps<"/r/[token]/[month]">)
       budget={client.monthlyBudget}
       result={result}
       reach={weightedReach(reachRows)}
-      topTerms={topTerms(searchTermSummary(termRows))}
+      topTerms={plan.features.searchInsights ? topTerms(searchTermSummary(termRows)) : []}
+      brand={brandFor(ws, plan)}
       today={today}
       older={older ? { label: `Mês anterior (${monthName(older)})`, href: `/r/${token}/${older}` } : undefined}
       newer={newer ? { label: `Mês seguinte (${monthName(newer)})`, href: `/r/${token}/${newer}` } : undefined}

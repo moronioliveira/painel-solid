@@ -1,8 +1,8 @@
-import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { PrintButton } from "@/components/PrintButton";
 import type { Reach } from "@/lib/ads-extras";
+import type { ReportBrand } from "@/lib/brand";
 import { brl, conv, dayMonth, fullDate, int } from "@/lib/format";
 import type { PeriodReport } from "@/lib/report";
 import type { ReportCopy } from "@/lib/report-copy";
@@ -45,6 +45,7 @@ export function ReportView({
   older,
   newer,
   banner,
+  brand,
 }: {
   clientName: string;
   copy: ReportCopy;
@@ -57,6 +58,8 @@ export function ReportView({
   older?: PeriodLink;
   newer?: PeriodLink;
   banner?: ReactNode;
+  /** Marca de quem envia o relatório (o freelancer), ou o selo do Painel Solid no plano grátis. */
+  brand: ReportBrand;
 }) {
   const t = report.totals;
   const costPer = t.conversions > 0 ? t.cost / t.conversions : null;
@@ -85,10 +88,14 @@ export function ReportView({
       {banner}
       <header className="print-exact bg-black text-white">
         <div className="mx-auto flex max-w-[1120px] items-center gap-3 px-5 py-3.5 sm:px-8">
-          <Image src="/simbolo-solid.png" alt="" width={30} height={27} priority />
-          <span className="text-[15px] font-semibold tracking-tight">Solid Solutions</span>
+          {brand.logo && (
+            // Logo enviado pelo freelancer (data URL): não passa pelo otimizador de imagens.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={brand.logo} alt="" className="h-8 w-auto max-w-[150px] object-contain" />
+          )}
+          <span className="text-[15px] font-semibold tracking-tight">{brand.name}</span>
         </div>
-        <div className="brand-rule print-exact" />
+        <div className="brand-rule print-exact" style={brand.color ? { background: brand.color } : undefined} />
       </header>
 
       <main className="mx-auto max-w-[720px] px-5 pb-16 sm:px-8 lg:max-w-[1120px] print:max-w-none print:pb-0">
@@ -328,7 +335,7 @@ export function ReportView({
         </section>
 
         <footer className="mt-10 text-[13px] text-ink-2 print:mt-5">
-          Preparado pela Solid Solutions com dados do Google Ads. Gerado em {fullDate(today)}.
+          {brand.poweredBy ? "Relatório feito com o Painel Solid" : `Preparado por ${brand.name}`}, com dados do Google Ads. Gerado em {fullDate(today)}.
         </footer>
       </main>
     </div>
