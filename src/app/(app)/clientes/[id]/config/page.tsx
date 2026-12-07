@@ -46,7 +46,7 @@ export default async function ClientConfigPage(props: PageProps<"/clientes/[id]/
         <Link href="/" className="underline underline-offset-2">Visão geral</Link> /{" "}
         <Link href={`/clientes/${client.id}`} className="underline underline-offset-2">{client.name}</Link> / Configuração
       </nav>
-      <h1 className="mt-2 text-[28px] leading-tight font-semibold sm:text-[36px]">Configuração</h1>
+      <h1 className="mt-2 text-[30px] leading-[1.08] font-semibold sm:text-[44px]">Configuração</h1>
 
       <nav className="no-print sticky top-[59px] z-20 -mx-4 mt-6 overflow-x-auto border-y border-line bg-canvas/95 px-4 backdrop-blur sm:mx-0 sm:rounded-lg sm:border sm:px-2" aria-label="Seções da configuração">
         <ul className="flex gap-1 whitespace-nowrap text-sm font-semibold">

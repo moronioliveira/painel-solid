@@ -89,7 +89,7 @@ export default async function ClientPage(props: PageProps<"/clientes/[id]">) {
       </nav>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <h1 className="text-[28px] leading-tight font-semibold sm:text-[36px]">{client.name}</h1>
+          <h1 className="text-[30px] leading-[1.08] font-semibold sm:text-[44px]">{client.name}</h1>
           <Signal level={level} />
           {!client.active && <span className="rounded border border-line-strong px-2 py-0.5 text-xs text-ink-2">Arquivado</span>}
         </div>
@@ -153,7 +153,7 @@ export default async function ClientPage(props: PageProps<"/clientes/[id]">) {
                   key={o.key}
                   href={o.key === "mes" ? `/clientes/${client.id}` : `/clientes/${client.id}?p=${o.key}`}
                   aria-current={o.key === period.key ? "true" : undefined}
-                  className={`tap rounded px-3 py-1.5 font-semibold ${o.key === period.key ? "bg-ink text-canvas" : "text-ink-2 hover:text-ink"}`}
+                  className={`tap rounded px-3 py-1.5 font-semibold ${o.key === period.key ? "bg-[image:var(--brand-gradient)] text-on-brand shadow-[0_6px_18px_-8px_var(--color-brand)]" : "text-ink-2 hover:text-ink"}`}
                 >
                   {o.label}
                 </Link>

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { logoutAction } from "@/app/actions";
 import { NavLink } from "@/components/NavLink";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { VividBackground } from "@/components/VividBackground";
 import { getDb } from "@/db";
 import { openAlerts } from "@/lib/alerts/sync";
 import { requireUser } from "@/lib/auth/session";
@@ -15,20 +16,30 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const theme = await getTheme();
 
   return (
-    <div id="app-theme" className={`${themeClass(theme)} min-h-screen bg-canvas text-ink`}>
-      {/* Faixa preta com a linha laranja da marca, nos dois temas. */}
-      <header className="no-print sticky top-0 z-30 bg-black text-white">
+    <div id="app-theme" className={`${themeClass(theme)} isolate min-h-screen text-ink`}>
+      <VividBackground />
+      {/* Cabeçalho de vidro escuro com a linha laranja da marca, nos dois temas. */}
+      <header className="no-print sticky top-0 z-30 border-b border-white/10 bg-[oklch(0.145_0.002_80/0.78)] text-white backdrop-blur-xl">
         <div className="mx-auto flex h-14 max-w-[1240px] items-center gap-4 px-4 sm:gap-8 sm:px-6">
-          <Link href="/" className="flex shrink-0 items-center gap-2.5" aria-label="Painel Solid, visão geral">
-            <Image src="/simbolo-solid.png" alt="" width={31} height={28} priority />
-            <span className="hidden text-[15px] font-semibold tracking-tight sm:inline">Painel Solid</span>
+          <Link href="/" className="group flex shrink-0 items-center gap-2.5" aria-label="Painel Solid, visão geral">
+            <Image
+              src="/simbolo-solid.png"
+              alt=""
+              width={31}
+              height={28}
+              priority
+              className="drop-shadow-[0_2px_10px_oklch(0.76_0.177_62/0.45)] transition-transform duration-300 group-hover:-rotate-6"
+            />
+            <span className="hidden font-display text-[16px] font-bold tracking-tight sm:inline">
+              Painel <span className="text-gradient">Solid</span>
+            </span>
           </Link>
           <nav className="flex min-w-0 items-center gap-4 sm:gap-6" aria-label="Principal">
             <NavLink href="/" exact>Visão geral</NavLink>
             <NavLink href="/alertas">
               Alertas
               {alertCount > 0 && (
-                <span className="num rounded-full bg-white px-1.5 text-xs leading-5 font-semibold text-black">{alertCount}</span>
+                <span className="num rounded-full bg-brand px-1.5 text-xs leading-5 font-bold text-on-brand">{alertCount}</span>
               )}
             </NavLink>
           </nav>
@@ -40,9 +51,9 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
             </form>
           </div>
         </div>
-        <div className="brand-rule" />
+        <div className="brand-rule opacity-80" />
       </header>
-      <main className="mx-auto max-w-[1240px] px-4 py-8 sm:px-6 sm:py-10">{children}</main>
+      <main className="mx-auto max-w-[1240px] px-4 py-8 sm:px-6 sm:py-12">{children}</main>
     </div>
   );
 }

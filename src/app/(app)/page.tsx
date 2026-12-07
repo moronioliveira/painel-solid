@@ -39,7 +39,7 @@ export default async function OverviewPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="eyebrow first-letter:uppercase">{monthLabel(today)} · dados até {fullDate(period.to)}</p>
-          <h1 className="mt-2 text-[32px] leading-tight font-semibold sm:text-[40px]">Visão geral</h1>
+          <h1 className="mt-2 text-[36px] leading-[1.05] font-semibold sm:text-[52px]">Visão geral</h1>
           <p className="mt-1 text-sm text-ink-2">Comparação com os {period.prevLabel}.</p>
         </div>
         <Link href="/clientes/novo" className="btn btn-primary">Novo cliente</Link>
@@ -55,23 +55,23 @@ export default async function OverviewPage() {
         </div>
       ) : (
         <>
-          <dl className="panel mt-6 grid divide-y divide-line sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-            <div className="px-5 py-4">
+          <dl className="mt-8 grid gap-4 sm:grid-cols-3">
+            <div className="panel px-6 py-5">
               <dt className="text-sm text-ink-2">Investido no mês</dt>
-              <dd className="num mt-1 font-display text-[28px] font-semibold tracking-tight">{brl(total.cost)}</dd>
+              <dd className="num mt-2 font-display text-[38px] leading-none font-semibold tracking-[-0.03em]">{brl(total.cost)}</dd>
               <dd className="mt-1 text-[13px]"><Delta value={change(total.cost, totalPrev.cost)} /></dd>
             </div>
-            <div className="px-5 py-4">
+            <div className="panel relative overflow-hidden border-brand/40 px-6 py-5 [background:radial-gradient(120%_120%_at_100%_0%,color-mix(in_oklab,var(--color-brand)_18%,transparent),transparent_60%),var(--color-surface)]">
               <dt className="text-sm text-ink-2">Conversões no mês</dt>
-              <dd className="num mt-1 font-display text-[28px] font-semibold tracking-tight">
+              <dd className="num mt-2 font-display text-[38px] leading-none font-semibold tracking-[-0.03em]">
                 {conv(total.conversions)}
                 {totalCpl !== null && <span className="ml-2 text-sm font-normal text-ink-2">a {brl(totalCpl)} cada</span>}
               </dd>
               <dd className="mt-1 text-[13px]"><Delta value={change(total.conversions, totalPrev.conversions)} goodWhen="up" /></dd>
             </div>
-            <div className="px-5 py-4">
+            <div className="panel px-6 py-5">
               <dt className="text-sm text-ink-2">Clientes que precisam de atenção</dt>
-              <dd className="num mt-1 font-display text-[28px] font-semibold tracking-tight">
+              <dd className="num mt-2 font-display text-[38px] leading-none font-semibold tracking-[-0.03em]">
                 {needAttention} <span className="text-sm font-normal text-ink-2">de {rows.length}</span>
               </dd>
               <dd className="mt-1 text-[13px]">
