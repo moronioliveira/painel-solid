@@ -44,6 +44,10 @@ export const users = pgTable("users", {
   email: text("email").notNull().unique(),
   name: text("name").notNull(),
   passwordHash: text("password_hash").notNull(),
+  /** Quando a pessoa confirmou o e-mail pelo link. Vazio = ainda não confirmou. */
+  emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
+  /** Última troca de senha. Sessões abertas antes disso deixam de valer. */
+  passwordChangedAt: timestamp("password_changed_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -306,3 +310,34 @@ export const idempotencyKeys = pgTable(
   },
   (t) => [index("idempotency_keys_created_idx").on(t.createdAt)],
 );
+
+/**
+ * Links enviados por e-mail (redefinir senha, confirmar e-mail). Só o hash do código fica no banco;
+ * cada link vale uma vez e até expirar.
+ */
+export const emailTokens = pgTable(
+  "email_tokens",
+  {
+    tokenHash: text("token_hash").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** reset | verify */
+    purpose: text("purpose").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("email_tokens_user_idx").on(t.userId)],
+);
+
+/** E-mails automáticos já enviados. A chave única garante que cada aviso sai uma vez só. */
+export const emailLog = pgTable("email_log", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  workspaceId: uuid("workspace_id")
+    .notNull()
+    .references(() => workspaces.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(),
+  dedupeKey: text("dedupe_key").notNull().unique(),
+  sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
+});

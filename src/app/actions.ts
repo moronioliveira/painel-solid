@@ -23,6 +23,7 @@ import { canAddClient, loadPlan, PLANS, signupOpen } from "@/lib/plans";
 import { createCheckout, createPortal, isPaidPlan, stripeEnabled } from "@/lib/billing";
 import { baseUrl } from "@/lib/base-url";
 import { claimOnce, finishOnce, releaseOnce } from "@/lib/idempotency";
+import { requestPasswordReset, resetPassword, sendVerification } from "@/lib/auth/recovery";
 import type { SessionUser } from "@/lib/auth/session";
 
 /** Plano que vale agora para quem está logado. */
@@ -94,6 +95,12 @@ export async function signUpAction(_: FormState, fd: FormData): Promise<FormStat
   const db = await getDb();
   const result = await signUp(db, { name, workspaceName, email, password }, origin);
   if (!result.ok) return { error: SIGNUP_ERRORS[result.reason], values };
+  // Boas-vindas com o link de confirmação. Se o e-mail falhar, a conta funciona igual e a pessoa reenvia pelo painel.
+  try {
+    await sendVerification(db, result.userId);
+  } catch (err) {
+    console.error("Falha ao enviar a confirmação de e-mail", err);
+  }
   await createSession(result.userId);
   redirect("/");
 }
@@ -368,4 +375,41 @@ export async function openBillingPortalAction(): Promise<void> {
   if (!stripeEnabled()) redirect("/conta#plano");
   const url = await createPortal(await getDb(), { workspaceId: user.workspaceId, baseUrl: await baseUrl() });
   redirect(url ?? "/conta#plano");
+}
+
+const RESET_ERRORS = {
+  weak_password: "A senha precisa de 10 a 200 caracteres.",
+  mismatch: "As duas senhas não são iguais.",
+  invalid_link: "Este link venceu ou já foi usado. Peça um novo em Esqueci a senha.",
+} as const;
+
+/** Pede o link de troca de senha. A resposta é sempre a mesma, para não revelar quem tem conta. */
+export async function requestResetAction(_: FormState, fd: FormData): Promise<FormState> {
+  const email = text(fd, "email");
+  const values = { email };
+  if (!email) return { values, error: "Informe o e-mail da sua conta." };
+  const h = await headers();
+  const origin = h.get("x-real-ip") ?? h.get("x-forwarded-for")?.split(",")[0].trim() ?? "desconhecido";
+  const result = await requestPasswordReset(await getDb(), email, origin);
+  if (result === "send_failed") console.error("Não foi possível enviar o e-mail de troca de senha.");
+  return { values, ok: "Se existir uma conta com este e-mail, enviamos um link para criar uma senha nova. Ele vale por 1 hora; confira também a caixa de spam." };
+}
+
+/** Grava a senha nova pelo link do e-mail e já entra no painel. */
+export async function resetPasswordAction(_: FormState, fd: FormData): Promise<FormState> {
+  const raw = (name: string) => (typeof fd.get(name) === "string" ? (fd.get(name) as string) : "");
+  const result = await resetPassword(await getDb(), text(fd, "token"), raw("password"), raw("passwordConfirm"));
+  if (!result.ok) return { error: RESET_ERRORS[result.reason] };
+  await createSession(result.userId);
+  redirect("/");
+}
+
+/** Reenvia o link de confirmação de e-mail (no máximo um por minuto). */
+export async function resendVerificationAction(): Promise<FormState> {
+  const user = await requireUser();
+  const result = await sendVerification(await getDb(), user.id);
+  if (result === "already") return { ok: "O seu e-mail já está confirmado." };
+  if (result === "throttled") return { ok: "Acabamos de enviar o link. Aguarde um minuto antes de pedir de novo." };
+  if (result === "send_failed") return { error: "Não foi possível enviar agora. Tente de novo em alguns minutos." };
+  return { ok: `Enviamos o link para ${user.email}. Confira também a caixa de spam.` };
 }

@@ -8,6 +8,7 @@ import Stripe from "stripe";
 import type { Db } from "@/db";
 import { users, workspaces, type Workspace } from "@/db/schema";
 import { PLANS, type PlanKey } from "./plans";
+import { notifyPaymentFailed } from "./email/lifecycle";
 
 export type PaidPlan = Exclude<PlanKey, "free">;
 
@@ -90,7 +91,12 @@ export async function handleStripeEvent(
   if (!subId) return "ignored";
   // Busca a assinatura de novo: os eventos podem chegar fora de ordem, a versão atual é a que vale.
   const sub = await fetchSubscription(subId);
-  return (await syncSubscription(db, sub)) ? "synced" : "unknown_account";
+  const workspaceId = await syncSubscription(db, sub);
+  if (!workspaceId) return "unknown_account";
+  // Cobrança recusada: avisa por e-mail uma vez por período (aviso repetido da Stripe não manda outro).
+  const item = sub.items.data[0];
+  if (sub.status === "past_due" && item) await notifyPaymentFailed(db, workspaceId, sub.id, item.current_period_start);
+  return "synced";
 }
 
 async function ensureCustomer(db: Db, ws: Workspace, email: string): Promise<string> {

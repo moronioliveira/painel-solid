@@ -4,6 +4,7 @@ import { logoutAction } from "@/app/actions";
 import { NavLink } from "@/components/NavLink";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { VividBackground } from "@/components/VividBackground";
+import { VerifyEmailBanner } from "@/components/VerifyEmailBanner";
 import { getDb } from "@/db";
 import { openAlerts } from "@/lib/alerts/sync";
 import { requireUser } from "@/lib/auth/session";
@@ -62,6 +63,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         </div>
         <div className="brand-rule opacity-80" />
       </header>
+      {!user.emailVerified && <VerifyEmailBanner email={user.email} />}
       <main className="mx-auto max-w-[1240px] px-4 py-8 sm:px-6 sm:py-12">{children}</main>
     </div>
   );

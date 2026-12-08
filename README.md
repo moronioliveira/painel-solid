@@ -120,6 +120,30 @@ Os planos, preços e limites ficam em `src/lib/plans.ts` (fonte única da págin
 
 A página de venda fica em `/site` e aparece em `/` para quem não está logado (`src/proxy.ts`).
 
+## E-mails
+
+Enviados pelo [Resend](https://resend.com) (`src/lib/email/`). Sem `RESEND_API_KEY`, no computador local os e-mails
+são gravados em `.data/emails/` para conferência; na Vercel sem a chave, não saem (e o log avisa).
+
+| E-mail | Quando | Só uma vez? |
+|---|---|---|
+| Boas-vindas com confirmação de e-mail | no cadastro (e pelo "Reenviar o link" do aviso no topo) | no máximo um por minuto |
+| Redefinir a senha | em "Esqueci a senha" | link vale 1 hora e uma vez; no máximo 1 por minuto e 3 por hora por e-mail |
+| Teste do Pro acabando | 3 dias antes do fim do teste, se não assinou | sim (`email_log`) |
+| Teste do Pro encerrado | no dia seguinte ao fim, se não assinou | sim |
+| Cobrança recusada | quando a assinatura fica `past_due` | um por período da assinatura |
+
+- Trocar a senha encerra as sessões abertas em outros aparelhos.
+- Os avisos de teste saem pela rotina diária `/api/cron/emails` (Vercel Cron, 9h de Brasília, em `vercel.json`),
+  protegida por `CRON_SECRET`.
+
+| Variável | Para que serve |
+|---|---|
+| `RESEND_API_KEY` | chave do Resend |
+| `EMAIL_FROM` | remetente, ex.: `Painel Solid <avisos@solidsolutionsdigital.com.br>` (domínio verificado no Resend) |
+| `CRON_SECRET` | segredo da rotina diária (a Vercel envia sozinha no cabeçalho) |
+| `APP_URL` | endereço público do painel, usado nos links dos e-mails |
+
 ## Como os dados entram
 
 - **Script (automático):** cada cliente tem uma chave. O script da tela de configuração
@@ -151,7 +175,7 @@ Para deixar os alertas mais ou menos sensíveis, mude `src/lib/alerts/thresholds
 
 ## Limites conhecidos desta versão
 
-- Login só com e-mail e senha, sem "esqueci a senha" (troque pelo `npm run usuario`).
+- Login com e-mail e senha; "Esqueci a senha" manda um link por e-mail (também dá para trocar pelo `npm run usuario`).
 - O cadastro em `/cadastro` fica aberto com `SIGNUP_OPEN=true`; sem ela, pede o código de convite de `SIGNUP_INVITE_CODE`.
   Sem nenhuma das duas, o cadastro fica fechado (use `npm run usuario`). Cada conta tem área própria e vazia.
   Há limite de 5 cadastros por hora por endereço de rede. Não há confirmação de e-mail.

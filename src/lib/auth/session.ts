@@ -6,6 +6,7 @@ import { cache } from "react";
 import { getDb } from "@/db";
 import { users, workspaces } from "@/db/schema";
 import { sessionSecret } from "./secret";
+import { sessionRevoked } from "./recovery";
 
 const COOKIE = "ps_session";
 const MAX_AGE = 60 * 60 * 24 * 30; // 30 dias
@@ -17,6 +18,8 @@ export type SessionUser = {
   workspaceId: string;
   workspaceName: string;
   timezone: string;
+  /** Já confirmou o e-mail pelo link. */
+  emailVerified: boolean;
 };
 
 export async function createSession(userId: string): Promise<void> {
@@ -44,9 +47,11 @@ export const getUser = cache(async (): Promise<SessionUser | null> => {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
   let userId: string | undefined;
+  let issuedAt: number | undefined;
   try {
     const { payload } = await jwtVerify(token, sessionSecret(), { algorithms: ["HS256"] });
     userId = payload.sub;
+    issuedAt = payload.iat;
   } catch {
     return null;
   }
@@ -60,11 +65,18 @@ export const getUser = cache(async (): Promise<SessionUser | null> => {
       workspaceId: users.workspaceId,
       workspaceName: workspaces.name,
       timezone: workspaces.timezone,
+      emailVerifiedAt: users.emailVerifiedAt,
+      passwordChangedAt: users.passwordChangedAt,
     })
     .from(users)
     .innerJoin(workspaces, eq(workspaces.id, users.workspaceId))
     .where(and(eq(users.id, userId)));
-  return row ?? null;
+  if (!row) return null;
+  // Senha trocada depois que esta sessão foi aberta (por exemplo, em outro aparelho): sai.
+  if (sessionRevoked(issuedAt, row.passwordChangedAt)) return null;
+  const { emailVerifiedAt, passwordChangedAt: _changed, ...user } = row;
+  void _changed;
+  return { ...user, emailVerified: emailVerifiedAt !== null };
 });
 
 /** Toda página e ação do painel começa por aqui. */
