@@ -62,7 +62,7 @@ const MAX_SIGNUPS = 5;
 
 export type SignUpResult =
   | { ok: true; userId: string }
-  | { ok: false; reason: "invalid_email" | "weak_password" | "missing_name" | "email_taken" | "rate_limited" };
+  | { ok: false; reason: "invalid_email" | "weak_password" | "missing_name" | "email_taken" | "rate_limited" | "terms_required" };
 
 /**
  * Cadastro pela tela: cria uma conta com workspace próprio (os dados de cada conta ficam separados).
@@ -70,7 +70,8 @@ export type SignUpResult =
  */
 export async function signUp(
   db: Db,
-  input: { name: string; email: string; password: string; workspaceName: string },
+  /** termsVersion: versão dos termos aceita na caixa do cadastro; null = não aceitou. */
+  input: { name: string; email: string; password: string; workspaceName: string; termsVersion: string | null },
   origin: string,
   now = new Date(),
 ): Promise<SignUpResult> {
@@ -78,6 +79,7 @@ export async function signUp(
   const name = input.name.trim().slice(0, 120);
   const workspaceName = input.workspaceName.trim().slice(0, 120) || name;
   if (!name) return { ok: false, reason: "missing_name" };
+  if (!input.termsVersion) return { ok: false, reason: "terms_required" };
   if (email.length > 320 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { ok: false, reason: "invalid_email" };
   if (input.password.length < MIN_PASSWORD || input.password.length > 200) return { ok: false, reason: "weak_password" };
 
@@ -97,7 +99,9 @@ export async function signUp(
       // Conta nova começa no grátis com o Pro liberado durante o teste.
       const trialEndsAt = new Date(now.getTime() + TRIAL_DAYS * 86_400_000);
       const [ws] = await tx.insert(workspaces).values({ name: workspaceName, trialEndsAt }).returning();
-      const [user] = await tx.insert(users).values({ workspaceId: ws.id, email, name, passwordHash }).returning();
+      const [user] = await tx.insert(users)
+        .values({ workspaceId: ws.id, email, name, passwordHash, termsAcceptedAt: now, termsVersion: input.termsVersion })
+        .returning();
       return user.id;
     });
     await db.insert(loginAttempts).values({ email: key, createdAt: now });

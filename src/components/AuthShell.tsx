@@ -44,7 +44,11 @@ export async function AuthShell({ title, children }: { title: string; children: 
             ))}
           </ul>
         </div>
-        <p className="hidden font-mono text-[11.5px] tracking-[0.14em] text-ink-3 uppercase lg:block">Feito pela Solid Solutions</p>
+        <p className="hidden font-mono text-[11.5px] tracking-[0.14em] text-ink-3 uppercase lg:block">
+          Feito pela Solid Solutions ·{" "}
+          <a href="/termos" className="hover:text-ink">Termos</a> ·{" "}
+          <a href="/privacidade" className="hover:text-ink">Privacidade</a>
+        </p>
       </section>
       <section className="flex items-start px-4 pb-12 sm:px-10 lg:items-center lg:px-16 lg:py-14">
         <div className="panel w-full max-w-md p-6 backdrop-blur-xl sm:p-9 lg:mx-auto">

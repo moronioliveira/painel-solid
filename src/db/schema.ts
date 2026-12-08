@@ -48,6 +48,9 @@ export const users = pgTable("users", {
   emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
   /** Última troca de senha. Sessões abertas antes disso deixam de valer. */
   passwordChangedAt: timestamp("password_changed_at", { withTimezone: true }),
+  /** Quando aceitou os termos de uso e a política de privacidade, e qual versão (LEGAL_VERSION). */
+  termsAcceptedAt: timestamp("terms_accepted_at", { withTimezone: true }),
+  termsVersion: text("terms_version"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

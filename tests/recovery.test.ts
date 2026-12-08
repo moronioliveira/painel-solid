@@ -28,7 +28,7 @@ const t0 = new Date("2026-12-08T12:00:00Z");
 const later = (ms: number) => new Date(t0.getTime() + ms);
 
 async function account(email: string, now = t0) {
-  const r = await signUp(db, { name: "Ana Souza", email, password: "senha-antiga-123", workspaceName: "Ana Ads" }, `ip-${email}`, now);
+  const r = await signUp(db, { name: "Ana Souza", email, password: "senha-antiga-123", workspaceName: "Ana Ads", termsVersion: "teste" }, `ip-${email}`, now);
   if (!r.ok) throw new Error(r.reason);
   return r.userId;
 }

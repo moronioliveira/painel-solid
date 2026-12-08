@@ -24,6 +24,7 @@ import { createCheckout, createPortal, isPaidPlan, stripeEnabled } from "@/lib/b
 import { baseUrl } from "@/lib/base-url";
 import { claimOnce, finishOnce, releaseOnce } from "@/lib/idempotency";
 import { requestPasswordReset, resetPassword, sendVerification } from "@/lib/auth/recovery";
+import { LEGAL_VERSION } from "@/content/legal";
 import type { SessionUser } from "@/lib/auth/session";
 
 /** Plano que vale agora para quem está logado. */
@@ -74,6 +75,7 @@ const SIGNUP_ERRORS = {
   weak_password: "A senha precisa de 10 a 200 caracteres.",
   email_taken: "Já existe uma conta com este e-mail. Use a tela de entrar.",
   rate_limited: "Muitos cadastros seguidos. Aguarde uma hora e tente de novo.",
+  terms_required: "Para criar a conta, marque que leu e aceita os Termos de uso e a Política de privacidade.",
 } as const;
 
 export async function signUpAction(_: FormState, fd: FormData): Promise<FormState> {
@@ -93,7 +95,8 @@ export async function signUpAction(_: FormState, fd: FormData): Promise<FormStat
   const h = await headers();
   const origin = h.get("x-real-ip") ?? h.get("x-forwarded-for")?.split(",")[0].trim() ?? "desconhecido";
   const db = await getDb();
-  const result = await signUp(db, { name, workspaceName, email, password }, origin);
+  const termsVersion = fd.get("acceptTerms") === "on" ? LEGAL_VERSION : null;
+  const result = await signUp(db, { name, workspaceName, email, password, termsVersion }, origin);
   if (!result.ok) return { error: SIGNUP_ERRORS[result.reason], values };
   // Boas-vindas com o link de confirmação. Se o e-mail falhar, a conta funciona igual e a pessoa reenvia pelo painel.
   try {

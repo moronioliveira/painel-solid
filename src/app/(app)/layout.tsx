@@ -65,6 +65,10 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       </header>
       {!user.emailVerified && <VerifyEmailBanner email={user.email} />}
       <main className="mx-auto max-w-[1240px] px-4 py-8 sm:px-6 sm:py-12">{children}</main>
+      <footer className="no-print mx-auto flex max-w-[1240px] flex-wrap gap-x-5 gap-y-1 px-4 pb-8 text-[13px] text-ink-3 sm:px-6">
+        <Link href="/termos" className="hover:text-ink">Termos de uso</Link>
+        <Link href="/privacidade" className="hover:text-ink">Política de privacidade</Link>
+      </footer>
     </div>
   );
 }

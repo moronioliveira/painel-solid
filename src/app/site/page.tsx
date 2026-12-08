@@ -180,6 +180,8 @@ export default function SitePage() {
           <span>Painel Solid, um produto da Solid Solutions.</span>
           <span className="flex gap-5">
             <Link href="/demo" className="hover:text-ink">Relatório de exemplo</Link>
+            <Link href="/termos" className="hover:text-ink">Termos de uso</Link>
+            <Link href="/privacidade" className="hover:text-ink">Privacidade</Link>
             <Link href="/login" className="hover:text-ink">Entrar</Link>
           </span>
         </div>

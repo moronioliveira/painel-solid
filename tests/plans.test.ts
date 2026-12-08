@@ -65,7 +65,7 @@ describe("limites e cadastro", () => {
   });
 
   it("cadastro novo ganha 14 dias de Pro", async () => {
-    const r = await signUp(db, { name: "Ana", email: "ana@exemplo.com", password: "senha-bem-longa", workspaceName: "Ana Ads" }, "1.1.1.1", now);
+    const r = await signUp(db, { name: "Ana", email: "ana@exemplo.com", password: "senha-bem-longa", workspaceName: "Ana Ads", termsVersion: "teste" }, "1.1.1.1", now);
     expect(r.ok).toBe(true);
     const [w] = await db.select().from(workspaces);
     expect(w.plan).toBe("free");

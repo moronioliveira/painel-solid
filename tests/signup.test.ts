@@ -9,10 +9,14 @@ beforeAll(async () => {
   db = await createPgliteDb("memory");
 });
 
-const base = { name: "Morôni", workspaceName: "Solid Solutions", password: "senha-bem-longa" };
+const base = { name: "Morôni", workspaceName: "Solid Solutions", password: "senha-bem-longa", termsVersion: "2026-12-08" };
 
 it("cadastro cria a conta com área própria e o login funciona", async () => {
   const r = await signUp(db, { ...base, email: " Moroni@Exemplo.com " }, "1.1.1.1");
+  const [created] = await db.select().from(users);
+  // Guarda quando e qual versão dos termos foi aceita.
+  expect(created.termsVersion).toBe("2026-12-08");
+  expect(created.termsAcceptedAt).not.toBeNull();
   expect(r.ok).toBe(true);
   expect(await checkLogin(db, "moroni@exemplo.com", "senha-bem-longa")).toMatchObject({ ok: true });
   const [u] = await db.select().from(users).where(eq(users.email, "moroni@exemplo.com"));
@@ -37,6 +41,8 @@ it("recusa dados inválidos com o motivo", async () => {
   expect(await signUp(db, { ...base, email: "sem-arroba" }, "4.4.4.4")).toEqual({ ok: false, reason: "invalid_email" });
   expect(await signUp(db, { ...base, email: "a@b.co", password: "curta" }, "4.4.4.4")).toEqual({ ok: false, reason: "weak_password" });
   expect(await signUp(db, { ...base, email: "a@b.co", name: " " }, "4.4.4.4")).toEqual({ ok: false, reason: "missing_name" });
+  // Sem marcar a caixa dos termos, a conta não é criada.
+  expect(await signUp(db, { ...base, email: "a@b.co", termsVersion: null }, "4.4.4.4")).toEqual({ ok: false, reason: "terms_required" });
   expect(await db.select().from(workspaces)).toHaveLength(2);
 });
 
