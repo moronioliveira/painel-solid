@@ -41,7 +41,8 @@ npm run usuario -- voce@email.com "uma senha com 10+ caracteres" "Seu Nome"
 | `npm run build` | Build de produção |
 | `npm run db:generate` | Gera uma migração depois de mudar `src/db/schema.ts` |
 | `npm run db:migrate` | Aplica as migrações no Postgres de produção |
-| `npm run plano -- email pro 2027-01-07` | Muda o plano de uma conta (pago até a data; sem data = sem vencimento; `free` volta ao Grátis) |
+| `npm run plano -- email pro 2027-01-07` | Muda o plano de uma conta à mão (pago até a data; sem data = sem vencimento; `free` volta ao Grátis) |
+| `npm run stripe:setup` | Cria na Stripe os produtos e preços dos planos (só os que faltam) |
 
 ## Publicar (Vercel + Supabase)
 
@@ -82,16 +83,30 @@ Os planos, preços e limites ficam em `src/lib/plans.ts` (fonte única da págin
 - Conta nova ganha 14 dias do Pro (`trial_ends_at`). Depois, cai no Grátis sem apagar nada.
 - Ao passar do limite (por exemplo, depois de cair para o Grátis), os clientes continuam guardados e visíveis;
   só não dá para cadastrar nem reativar clientes até arquivar ou mudar de plano.
-- **Cobrança ainda é manual:** o botão "Assinar" abre o link de pagamento das variáveis abaixo; depois de receber,
-  libere o plano com `npm run plano -- email@cliente.com pro AAAA-MM-DD` (com `DATABASE_URL` de produção).
-  O plano vale até 3 dias depois da data paga.
+- **Cobrança pela Stripe** (`src/lib/billing.ts`): "Assinar" abre o pagamento da Stripe; quem já assina vai para o
+  portal da Stripe (trocar de plano, atualizar cartão, faturas, cancelar). O webhook `/api/stripe/webhook` grava o plano
+  e o vencimento (fim do período pago). Pagamento atrasado vale até o início do período não pago; o plano tem 3 dias de
+  tolerância depois do vencimento. Sem `STRIPE_SECRET_KEY`, o botão usa os links manuais abaixo e o plano é liberado com
+  `npm run plano -- email@cliente.com pro AAAA-MM-DD`.
 - As contas que já existiam antes dos planos ficam no Studio, sem vencimento, com a marca Solid Solutions (migração 0006).
 
 | Variável | Para que serve |
 |---|---|
+| `STRIPE_SECRET_KEY` | chave secreta da Stripe (`sk_test_...` para testar, `sk_live_...` em produção) |
+| `STRIPE_WEBHOOK_SECRET` | segredo do webhook (`whsec_...`), mostrado ao cadastrar o endereço na Stripe |
 | `SIGNUP_OPEN` | `true` abre o cadastro para qualquer pessoa. Sem ela, o cadastro pede o código de `SIGNUP_INVITE_CODE` |
 | `CHECKOUT_URL_PRO`, `CHECKOUT_URL_STUDIO` | links de pagamento (https) dos botões "Assinar" |
 | `SALES_CONTACT_URL` | contato de vendas (https, por exemplo um link do WhatsApp), usado quando não há link de pagamento |
+
+### Ligar a Stripe
+
+1. Na Stripe, copie a chave secreta (comece pelo modo de teste) para `STRIPE_SECRET_KEY` no `.env.local` e na Vercel.
+2. Rode `npm run stripe:setup`: cria os produtos e os preços mensais (R$ 59 e R$ 129) com as lookup keys
+   `painel_pro_mensal` e `painel_studio_mensal`. Repita com a chave real antes de vender.
+3. Em Desenvolvedores > Webhooks, cadastre `https://SEU-PAINEL/api/stripe/webhook` com os eventos
+   `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated` e
+   `customer.subscription.deleted`. Copie o segredo para `STRIPE_WEBHOOK_SECRET`.
+4. Em Configurações > Portal do cliente, salve a configuração do portal e libere troca entre os dois preços e cancelamento.
 
 A página de venda fica em `/site` e aparece em `/` para quem não está logado (`src/proxy.ts`).
 

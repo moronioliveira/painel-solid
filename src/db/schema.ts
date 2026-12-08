@@ -28,6 +28,11 @@ export const workspaces = pgTable("workspaces", {
   brandColor: text("brand_color"),
   /** Logo do relatório: imagem em data URL (até 200 KB) ou caminho de arquivo do próprio painel. */
   brandLogo: text("brand_logo"),
+  /** Cliente na Stripe (criado no primeiro checkout). */
+  stripeCustomerId: text("stripe_customer_id").unique(),
+  /** Assinatura atual na Stripe e o estado dela (active, past_due, canceled...). */
+  stripeSubscriptionId: text("stripe_subscription_id"),
+  stripeStatus: text("stripe_status"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

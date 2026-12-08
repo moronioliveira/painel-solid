@@ -10,6 +10,8 @@ import { isSafeLogo } from "@/lib/brand";
 import { todayInTz } from "@/lib/dates";
 import { fullDate } from "@/lib/format";
 import { activeClientCount, checkoutUrl, effectivePlan, PLANS, salesContactUrl, type PlanKey } from "@/lib/plans";
+import { openBillingPortalAction, startCheckoutAction } from "@/app/actions";
+import { stripeEnabled } from "@/lib/billing";
 
 export const metadata: Metadata = { title: "Conta" };
 
@@ -23,6 +25,10 @@ export default async function AccountPage(props: PageProps<"/conta">) {
   const active = await activeClientCount(db, user.workspaceId);
   const max = plan.features.maxClients;
   const contact = salesContactUrl();
+  const billing = stripeEnabled();
+  // Assinatura viva na Stripe: troca de plano e cancelamento acontecem no portal.
+  const subscribed = billing && !!ws.stripeSubscriptionId && ["active", "trialing", "past_due"].includes(ws.stripeStatus ?? "");
+  const pastDue = ws.stripeStatus === "past_due";
 
   const status =
     plan.source === "trial"
@@ -38,7 +44,17 @@ export default async function AccountPage(props: PageProps<"/conta">) {
   function action(key: PlanKey) {
     const isCurrent = key === plan.key && plan.source !== "trial";
     if (isCurrent) return <span className="btn btn-quiet w-full cursor-default">Plano atual</span>;
-    if (key === "free") return <span className="block text-center text-sm text-ink-3">Sem cobrança</span>;
+    if (key === "free") return <span className="block text-center text-sm text-ink-3">{subscribed ? "Cancele no portal da assinatura" : "Sem cobrança"}</span>;
+    if (billing) {
+      return (
+        <form action={subscribed ? openBillingPortalAction : startCheckoutAction}>
+          <input type="hidden" name="plan" value={key} />
+          <button type="submit" className={`btn w-full ${key === "pro" ? "btn-primary" : "btn-quiet"}`}>
+            {subscribed ? `Mudar para o ${PLANS[key].name}` : `Assinar o ${PLANS[key].name}`}
+          </button>
+        </form>
+      );
+    }
     const url = checkoutUrl(key) ?? contact;
     if (!url) return <span className="btn btn-quiet w-full cursor-default opacity-70">Assinatura em breve</span>;
     return (
@@ -53,6 +69,16 @@ export default async function AccountPage(props: PageProps<"/conta">) {
       <p className="eyebrow">Sua conta</p>
       <h1 className="mt-2 text-[36px] leading-[1.05] font-semibold sm:text-[52px]">Plano e marca</h1>
 
+      {sp.assinatura === "ok" && (
+        <p role="status" className="mt-6 max-w-[70ch] rounded-xl border border-good/40 bg-good/10 px-4 py-3 text-sm leading-relaxed text-good-ink">
+          Pagamento recebido. O plano é liberado assim que a Stripe confirmar, normalmente em poucos segundos. Se ainda não mudou, recarregue a página.
+        </p>
+      )}
+      {pastDue && (
+        <p role="alert" className="mt-6 max-w-[70ch] rounded-xl border border-critical/40 bg-critical/10 px-4 py-3 text-sm leading-relaxed text-critical-ink">
+          Não conseguimos cobrar a última mensalidade. Atualize o cartão em Gerenciar assinatura para não perder os recursos do plano.
+        </p>
+      )}
       {sp.limite && (
         <p role="alert" className="mt-6 max-w-[70ch] rounded-xl border border-warning/50 bg-warning/10 px-4 py-3 text-sm leading-relaxed">
           Você chegou ao limite de clientes ativos do seu plano. Arquive um cliente que não atende mais, ou mude de plano para reativar.
@@ -67,6 +93,11 @@ export default async function AccountPage(props: PageProps<"/conta">) {
               {plan.source === "trial" ? <>Pro <span className="text-gradient">em teste</span></> : plan.name}
             </p>
             <p className="mt-2 max-w-[60ch] text-sm leading-relaxed text-ink-2">{status}</p>
+            {subscribed && (
+              <form action={openBillingPortalAction} className="mt-4">
+                <button type="submit" className="btn btn-quiet">Gerenciar assinatura</button>
+              </form>
+            )}
           </div>
           <div>
             <p className="flex items-baseline justify-between text-sm">
@@ -86,7 +117,10 @@ export default async function AccountPage(props: PageProps<"/conta">) {
         <h2 className="mt-12 mb-6 text-[26px] font-semibold">Planos</h2>
         <PricingCards action={action} current={plan.source === "trial" ? undefined : plan.key} />
         <p className="mt-5 max-w-[75ch] text-[13px] leading-relaxed text-ink-3">
-          Valores mensais, em reais. Depois do pagamento, a liberação do plano é feita pela equipe do Painel Solid.
+          Valores mensais, em reais.{" "}
+          {billing
+            ? "A cobrança é mensal, no cartão, pela Stripe. Você troca de plano, atualiza o cartão ou cancela quando quiser em Gerenciar assinatura."
+            : "Depois do pagamento, a liberação do plano é feita pela equipe do Painel Solid."}{" "}
           Ao trocar para um plano menor, nada é apagado: os clientes acima do limite continuam guardados.
         </p>
       </section>

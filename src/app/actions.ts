@@ -20,6 +20,8 @@ import { ingestForClient, ingestPayloadSchema } from "@/lib/ingest";
 import { generateIngestKey, generateReportToken } from "@/lib/keys";
 import { isHexColor, LOGO_MAX_BYTES, LOGO_TYPES } from "@/lib/brand";
 import { canAddClient, loadPlan, PLANS, signupOpen } from "@/lib/plans";
+import { createCheckout, createPortal, isPaidPlan, stripeEnabled } from "@/lib/billing";
+import { baseUrl } from "@/lib/base-url";
 import type { SessionUser } from "@/lib/auth/session";
 
 /** Plano que vale agora para quem está logado. */
@@ -316,4 +318,27 @@ export async function saveBrandAction(_: FormState, fd: FormData): Promise<FormS
     .where(eq(workspaces.id, user.workspaceId));
   revalidatePath("/", "layout");
   return { values, ok: "Marca salva. Os relatórios dos seus clientes já mostram a mudança." };
+}
+
+/** Abre o pagamento da Stripe para assinar um plano. Quem já assina vai para o portal, onde troca de plano. */
+export async function startCheckoutAction(fd: FormData): Promise<void> {
+  const user = await requireUser();
+  const plan = text(fd, "plan");
+  if (!stripeEnabled() || !isPaidPlan(plan)) redirect("/conta#plano");
+  const db = await getDb();
+  const [ws] = await db.select().from(workspaces).where(eq(workspaces.id, user.workspaceId));
+  const url = await baseUrl();
+  const active = ws.stripeSubscriptionId && ["active", "trialing", "past_due"].includes(ws.stripeStatus ?? "");
+  const target = active
+    ? await createPortal(db, { workspaceId: ws.id, baseUrl: url })
+    : await createCheckout(db, { workspaceId: ws.id, userId: user.id, plan, baseUrl: url });
+  redirect(target ?? "/conta#plano");
+}
+
+/** Portal da Stripe: trocar de plano, atualizar o cartão, ver faturas ou cancelar. */
+export async function openBillingPortalAction(): Promise<void> {
+  const user = await requireUser();
+  if (!stripeEnabled()) redirect("/conta#plano");
+  const url = await createPortal(await getDb(), { workspaceId: user.workspaceId, baseUrl: await baseUrl() });
+  redirect(url ?? "/conta#plano");
 }
