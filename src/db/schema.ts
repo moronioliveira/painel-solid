@@ -289,3 +289,20 @@ export const conversionActions = pgTable(
 );
 
 export type MonthlyResult = typeof monthlyResults.$inferSelect;
+
+/**
+ * Pedidos já atendidos, para que um clique duplo (ou um reenvio do formulário) não repita a ação.
+ * A chave vem do formulário; `result` guarda o que o primeiro pedido produziu (ex.: o endereço do pagamento).
+ */
+export const idempotencyKeys = pgTable(
+  "idempotency_keys",
+  {
+    key: text("key").primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    result: text("result"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("idempotency_keys_created_idx").on(t.createdAt)],
+);

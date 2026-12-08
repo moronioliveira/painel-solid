@@ -57,6 +57,13 @@
       "when": 1796695957131,
       "tag": "0007_stripe",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796699698656,
+      "tag": "0008_idempotencia",
+      "breakpoints": true
     }
   ]
 }

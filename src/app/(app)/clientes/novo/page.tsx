@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ClientForm } from "@/components/ClientForm";
+import { newRequestId } from "@/lib/idempotency";
 import { requireUser } from "@/lib/auth/session";
 
 export const metadata: Metadata = { title: "Novo cliente" };
@@ -16,7 +17,7 @@ export default async function NewClientPage() {
       <p className="mt-1 mb-8 max-w-xl text-sm text-ink-2">
         Depois de cadastrar, você recebe a chave e o script para colar na conta do Google Ads deste cliente.
       </p>
-      <ClientForm />
+      <ClientForm requestId={newRequestId()} />
     </>
   );
 }

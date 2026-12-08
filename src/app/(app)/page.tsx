@@ -12,6 +12,7 @@ import { brl, change, conv, cpl, dateTime, fullDate, monthLabel } from "@/lib/fo
 import { sumTotals } from "@/lib/metrics";
 import { loadOverview } from "@/lib/overview";
 import { loadPlan } from "@/lib/plans";
+import { SubmitButton } from "@/components/SubmitButton";
 
 const ORDER: Record<SignalLevel, number> = { critical: 0, warning: 1, ok: 2, nodata: 3 };
 
@@ -250,7 +251,7 @@ export default async function OverviewPage() {
                 <form action={setActiveAction}>
                   <input type="hidden" name="id" value={c.id} />
                   <input type="hidden" name="active" value="1" />
-                  <button type="submit" className="tap cursor-pointer px-1 underline underline-offset-4">Reativar</button>
+                  <SubmitButton className="tap cursor-pointer px-1 underline underline-offset-4" pendingLabel="Reativando…">Reativar</SubmitButton>
                 </form>
               </li>
             ))}

@@ -98,6 +98,16 @@ Os planos, preços e limites ficam em `src/lib/plans.ts` (fonte única da págin
 | `CHECKOUT_URL_PRO`, `CHECKOUT_URL_STUDIO` | links de pagamento (https) dos botões "Assinar" |
 | `SALES_CONTACT_URL` | contato de vendas (https, por exemplo um link do WhatsApp), usado quando não há link de pagamento |
 
+### Um clique, um pagamento (idempotência)
+
+- Botões de ação usam `SubmitButton`: travam no primeiro clique e mostram o andamento.
+- Cada formulário que cria ou cobra leva um código único (`requestId`). No servidor, `claimOnce`
+  (`src/lib/idempotency.ts`, tabela `idempotency_keys`) deixa só o primeiro pedido executar; os repetidos recebem o
+  resultado do primeiro. Vale para assinar, cadastrar cliente, gerar chave, gerar link e registrar mês pago.
+- No checkout: chave de idempotência na Stripe, reaproveitamento do pagamento aberto do mesmo plano, expiração dos de
+  outro plano e, se já existe assinatura na Stripe (mesmo antes do aviso chegar), o botão leva ao portal em vez de cobrar de novo.
+- O webhook sincroniza a partir da versão atual da assinatura: aviso repetido ou fora de ordem dá o mesmo resultado.
+
 ### Ligar a Stripe
 
 1. Na Stripe, copie a chave secreta (comece pelo modo de teste) para `STRIPE_SECRET_KEY` no `.env.local` e na Vercel.

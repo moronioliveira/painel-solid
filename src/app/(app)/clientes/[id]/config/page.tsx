@@ -18,6 +18,8 @@ import { todayInTz } from "@/lib/dates";
 import { hashKey } from "@/lib/keys";
 import { loadPlan } from "@/lib/plans";
 import { UpsellCard } from "@/components/UpsellCard";
+import { SubmitButton } from "@/components/SubmitButton";
+import { newRequestId } from "@/lib/idempotency";
 
 export const metadata: Metadata = { title: "Configuração do cliente" };
 
@@ -117,7 +119,8 @@ export default async function ClientConfigPage(props: PageProps<"/clientes/[id]/
           </ol>
           <form action={regenerateKeyAction} className="mt-5">
             <input type="hidden" name="id" value={client.id} />
-            <button type="submit" className="btn btn-quiet">Gerar chave nova</button>
+            <input type="hidden" name="requestId" value={newRequestId()} />
+            <SubmitButton pendingLabel="Gerando…">Gerar chave nova</SubmitButton>
           </form>
         </section>
 
@@ -141,7 +144,8 @@ export default async function ClientConfigPage(props: PageProps<"/clientes/[id]/
             <CopyButton text={reportUrl} label="Copiar link" />
             <form action={regenerateReportLinkAction}>
               <input type="hidden" name="id" value={client.id} />
-              <button type="submit" className="btn btn-quiet">Gerar link novo</button>
+              <input type="hidden" name="requestId" value={newRequestId()} />
+              <SubmitButton pendingLabel="Gerando…">Gerar link novo</SubmitButton>
             </form>
           </div>
         </section>
@@ -167,12 +171,13 @@ export default async function ClientConfigPage(props: PageProps<"/clientes/[id]/
           <div className="mt-4 flex flex-wrap gap-3">
             <form action={renewAccessAction}>
               <input type="hidden" name="id" value={client.id} />
-              <button type="submit" className="btn btn-quiet">Registrar mais um mês pago</button>
+              <input type="hidden" name="requestId" value={newRequestId()} />
+              <SubmitButton pendingLabel="Registrando…">Registrar mais um mês pago</SubmitButton>
             </form>
             <form action={setSuspendedAction}>
               <input type="hidden" name="id" value={client.id} />
               <input type="hidden" name="suspended" value={client.accessSuspended ? "0" : "1"} />
-              <button type="submit" className="btn btn-quiet">{client.accessSuspended ? "Liberar acesso" : "Suspender acesso agora"}</button>
+              <SubmitButton pendingLabel="Salvando…">{client.accessSuspended ? "Liberar acesso" : "Suspender acesso agora"}</SubmitButton>
             </form>
           </div>
           <div className="mt-6"><AccessForm client={client} /></div>
@@ -191,7 +196,7 @@ export default async function ClientConfigPage(props: PageProps<"/clientes/[id]/
           <form action={setActiveAction} className="mt-3">
             <input type="hidden" name="id" value={client.id} />
             <input type="hidden" name="active" value={client.active ? "0" : "1"} />
-            <button type="submit" className={`btn ${client.active ? "btn-danger" : "btn-quiet"}`}>{client.active ? "Arquivar cliente" : "Reativar cliente"}</button>
+            <SubmitButton className={`btn ${client.active ? "btn-danger" : "btn-quiet"}`} pendingLabel="Salvando…">{client.active ? "Arquivar cliente" : "Reativar cliente"}</SubmitButton>
           </form>
         </section>
       </div>

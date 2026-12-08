@@ -22,6 +22,7 @@ import { isHexColor, LOGO_MAX_BYTES, LOGO_TYPES } from "@/lib/brand";
 import { canAddClient, loadPlan, PLANS, signupOpen } from "@/lib/plans";
 import { createCheckout, createPortal, isPaidPlan, stripeEnabled } from "@/lib/billing";
 import { baseUrl } from "@/lib/base-url";
+import { claimOnce, finishOnce, releaseOnce } from "@/lib/idempotency";
 import type { SessionUser } from "@/lib/auth/session";
 
 /** Plano que vale agora para quem está logado. */
@@ -144,6 +145,13 @@ export async function saveClientAction(_: FormState, fd: FormData): Promise<Form
   const plan = await planOf(user);
   if (!(await canAddClient(db, user.workspaceId, plan))) return { values, error: limitMessage(plan.features.maxClients) };
 
+  // Clique duplo em "Cadastrar" não cria o cliente duas vezes: o segundo pedido vai para o mesmo cliente.
+  const claim = await claimOnce(db, user.workspaceId, "novo-cliente", text(fd, "requestId"));
+  if (!claim.first) {
+    if (claim.result) redirect(`/clientes/${claim.result}/config`);
+    return { values, error: "Este cliente já está sendo cadastrado. Aguarde alguns segundos." };
+  }
+
   const k = generateIngestKey();
   const [created] = await db
     .insert(clients)
@@ -157,6 +165,7 @@ export async function saveClientAction(_: FormState, fd: FormData): Promise<Form
       reportToken: generateReportToken(),
     })
     .returning();
+  await finishOnce(db, claim.key, created.id);
   await flashKey(created.id, k.key);
   redirect(`/clientes/${created.id}/config`);
 }
@@ -166,6 +175,8 @@ export async function regenerateKeyAction(fd: FormData): Promise<void> {
   const db = await getDb();
   const client = await getClient(db, user.workspaceId, text(fd, "id"));
   if (!client) return;
+  // Clique duplo não gera duas chaves (a segunda invalidaria a que aparece na tela).
+  if (!(await claimOnce(db, user.workspaceId, "nova-chave", text(fd, "requestId"))).first) redirect(`/clientes/${client.id}/config#envio`);
   const k = generateIngestKey();
   await db.update(clients).set({ ingestKeyHash: k.hash, ingestKeyHint: k.hint }).where(eq(clients.id, client.id));
   await flashKey(client.id, k.key);
@@ -178,6 +189,7 @@ export async function regenerateReportLinkAction(fd: FormData): Promise<void> {
   const db = await getDb();
   const client = await getClient(db, user.workspaceId, text(fd, "id"));
   if (!client) return;
+  if (!(await claimOnce(db, user.workspaceId, "novo-link", text(fd, "requestId"))).first) redirect(`/clientes/${client.id}/config#relatorio`);
   await db.update(clients).set({ reportToken: generateReportToken() }).where(eq(clients.id, client.id));
   // Sem isto a tela continuaria mostrando o link antigo, que já não abre.
   revalidatePath("/", "layout");
@@ -223,6 +235,8 @@ export async function renewAccessAction(fd: FormData): Promise<void> {
   const client = await getClient(db, user.workspaceId, text(fd, "id"));
   if (!client) return;
   if (!(await planOf(user)).features.accessControl) redirect("/conta#plano");
+  // Clique duplo registra um mês só, não dois.
+  if (!(await claimOnce(db, user.workspaceId, "renovar", text(fd, "requestId"))).first) redirect(`/clientes/${client.id}/config#acesso`);
   const today = todayInTz(user.timezone);
   const from = client.paidUntil && client.paidUntil >= today ? client.paidUntil : today;
   await db.update(clients).set({ paidUntil: addMonthsClamped(from, 1) }).where(eq(clients.id, client.id));
@@ -328,10 +342,23 @@ export async function startCheckoutAction(fd: FormData): Promise<void> {
   const db = await getDb();
   const [ws] = await db.select().from(workspaces).where(eq(workspaces.id, user.workspaceId));
   const url = await baseUrl();
-  const active = ws.stripeSubscriptionId && ["active", "trialing", "past_due"].includes(ws.stripeStatus ?? "");
-  const target = active
-    ? await createPortal(db, { workspaceId: ws.id, baseUrl: url })
-    : await createCheckout(db, { workspaceId: ws.id, userId: user.id, plan, baseUrl: url });
+
+  // Um único pagamento por clique: o código do formulário só abre um checkout; repetido, leva ao mesmo endereço.
+  const claim = await claimOnce(db, ws.id, "checkout", text(fd, "requestId"));
+  if (!claim.first) redirect(claim.result ?? "/conta?pagamento=andamento#plano");
+
+  let target: string | null;
+  try {
+    const active = ws.stripeSubscriptionId && ["active", "trialing", "past_due"].includes(ws.stripeStatus ?? "");
+    target = active
+      ? await createPortal(db, { workspaceId: ws.id, baseUrl: url })
+      : await createCheckout(db, { workspaceId: ws.id, userId: user.id, plan, baseUrl: url });
+  } catch (err) {
+    // Falhou antes de abrir o pagamento: libera o código para a pessoa tentar de novo.
+    await releaseOnce(db, claim.key);
+    throw err;
+  }
+  await finishOnce(db, claim.key, target ?? "/conta#plano");
   redirect(target ?? "/conta#plano");
 }
 

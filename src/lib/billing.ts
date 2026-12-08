@@ -3,7 +3,7 @@
  * O plano de cada conta vem da assinatura (preço identificado pela lookup key) e vale até o fim do período pago.
  * Variáveis: STRIPE_SECRET_KEY e STRIPE_WEBHOOK_SECRET. Os preços são criados com `npm run stripe:setup`.
  */
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import Stripe from "stripe";
 import type { Db } from "@/db";
 import { users, workspaces, type Workspace } from "@/db/schema";
@@ -95,19 +95,55 @@ export async function handleStripeEvent(
 
 async function ensureCustomer(db: Db, ws: Workspace, email: string): Promise<string> {
   if (ws.stripeCustomerId) return ws.stripeCustomerId;
-  const customer = await stripe().customers.create({ email, name: ws.name, metadata: { workspaceId: ws.id } });
-  await db.update(workspaces).set({ stripeCustomerId: customer.id }).where(eq(workspaces.id, ws.id));
-  return customer.id;
+  // A chave de idempotência faz dois pedidos simultâneos receberem o mesmo cliente da Stripe.
+  const customer = await stripe().customers.create(
+    { email, name: ws.name, metadata: { workspaceId: ws.id } },
+    { idempotencyKey: `painel-cliente-${ws.id}` },
+  );
+  await db
+    .update(workspaces)
+    .set({ stripeCustomerId: customer.id })
+    .where(and(eq(workspaces.id, ws.id), isNull(workspaces.stripeCustomerId)));
+  const [fresh] = await db.select({ id: workspaces.stripeCustomerId }).from(workspaces).where(eq(workspaces.id, ws.id));
+  return fresh?.id ?? customer.id;
 }
 
-/** Página de pagamento da Stripe para assinar um plano. */
+/** Estados de assinatura que já cobram ou vão cobrar: com um deles, não se abre outro pagamento. */
+const LIVE_STATUSES = new Set(["active", "trialing", "past_due", "incomplete", "unpaid"]);
+
+/** Janela da chave de idempotência do checkout: pedidos iguais nesse intervalo recebem o mesmo pagamento. */
+const CHECKOUT_WINDOW_MS = 10 * 60_000;
+
+/**
+ * Página de pagamento da Stripe para assinar um plano. Nunca deixa a conta com dois pagamentos abertos
+ * nem com duas assinaturas: reaproveita o checkout aberto do mesmo plano, expira os de outro plano e,
+ * se já houver assinatura na Stripe (mesmo que o aviso ainda não tenha chegado), manda para o portal.
+ */
 export async function createCheckout(db: Db, input: { workspaceId: string; userId: string; plan: PaidPlan; baseUrl: string }): Promise<string> {
   const [ws] = await db.select().from(workspaces).where(eq(workspaces.id, input.workspaceId));
   const [user] = await db.select().from(users).where(eq(users.id, input.userId));
   const customer = await ensureCustomer(db, ws, user.email);
+
+  const subs = await stripe().subscriptions.list({ customer, status: "all", limit: 10 });
+  if (subs.data.some((s) => LIVE_STATUSES.has(s.status))) {
+    const portal = await stripe().billingPortal.sessions.create({ customer, return_url: `${input.baseUrl}/conta#plano` });
+    return portal.url;
+  }
+
   const prices = await stripe().prices.list({ lookup_keys: [PRICE_LOOKUP[input.plan]], active: true, limit: 1 });
   const price = prices.data[0];
   if (!price) throw new Error(`Preço do plano ${PLANS[input.plan].name} não encontrado na Stripe. Rode "npm run stripe:setup".`);
+  // Um pagamento aberto por vez: reaproveita o do mesmo plano e expira os outros.
+  const open = await stripe().checkout.sessions.list({ customer, status: "open", limit: 10 });
+  let reuse: string | null = null;
+  for (const s of open.data) {
+    const items = await stripe().checkout.sessions.listLineItems(s.id, { limit: 1 });
+    if (!reuse && s.url && items.data[0]?.price?.id === price.id) reuse = s.url;
+    else await stripe().checkout.sessions.expire(s.id);
+  }
+  if (reuse) return reuse;
+
+  const window = Math.floor(Date.now() / CHECKOUT_WINDOW_MS);
   const session = await stripe().checkout.sessions.create({
     mode: "subscription",
     customer,
@@ -118,7 +154,7 @@ export async function createCheckout(db: Db, input: { workspaceId: string; userI
     locale: "pt-BR",
     success_url: `${input.baseUrl}/conta?assinatura=ok#plano`,
     cancel_url: `${input.baseUrl}/conta#plano`,
-  });
+  }, { idempotencyKey: `painel-checkout-${ws.id}-${price.id}-${window}` });
   if (!session.url) throw new Error("A Stripe não devolveu o endereço do pagamento.");
   return session.url;
 }

@@ -12,6 +12,8 @@ import { fullDate } from "@/lib/format";
 import { activeClientCount, checkoutUrl, effectivePlan, PLANS, salesContactUrl, type PlanKey } from "@/lib/plans";
 import { openBillingPortalAction, startCheckoutAction } from "@/app/actions";
 import { stripeEnabled } from "@/lib/billing";
+import { newRequestId } from "@/lib/idempotency";
+import { SubmitButton } from "@/components/SubmitButton";
 
 export const metadata: Metadata = { title: "Conta" };
 
@@ -49,9 +51,10 @@ export default async function AccountPage(props: PageProps<"/conta">) {
       return (
         <form action={subscribed ? openBillingPortalAction : startCheckoutAction}>
           <input type="hidden" name="plan" value={key} />
-          <button type="submit" className={`btn w-full ${key === "pro" ? "btn-primary" : "btn-quiet"}`}>
+          <input type="hidden" name="requestId" value={newRequestId()} />
+          <SubmitButton className={`btn w-full ${key === "pro" ? "btn-primary" : "btn-quiet"}`} pendingLabel={subscribed ? "Abrindo o portal…" : "Abrindo pagamento…"}>
             {subscribed ? `Mudar para o ${PLANS[key].name}` : `Assinar o ${PLANS[key].name}`}
-          </button>
+          </SubmitButton>
         </form>
       );
     }
@@ -79,6 +82,11 @@ export default async function AccountPage(props: PageProps<"/conta">) {
           Não conseguimos cobrar a última mensalidade. Atualize o cartão em Gerenciar assinatura para não perder os recursos do plano.
         </p>
       )}
+      {sp.pagamento === "andamento" && (
+        <p role="status" className="mt-6 max-w-[70ch] rounded-xl border border-line-strong bg-surface px-4 py-3 text-sm leading-relaxed">
+          O pagamento já está sendo aberto por um clique anterior. Aguarde alguns segundos; se a página da Stripe não abrir, recarregue esta tela e clique uma vez.
+        </p>
+      )}
       {sp.limite && (
         <p role="alert" className="mt-6 max-w-[70ch] rounded-xl border border-warning/50 bg-warning/10 px-4 py-3 text-sm leading-relaxed">
           Você chegou ao limite de clientes ativos do seu plano. Arquive um cliente que não atende mais, ou mude de plano para reativar.
@@ -95,7 +103,7 @@ export default async function AccountPage(props: PageProps<"/conta">) {
             <p className="mt-2 max-w-[60ch] text-sm leading-relaxed text-ink-2">{status}</p>
             {subscribed && (
               <form action={openBillingPortalAction} className="mt-4">
-                <button type="submit" className="btn btn-quiet">Gerenciar assinatura</button>
+                <SubmitButton pendingLabel="Abrindo o portal…">Gerenciar assinatura</SubmitButton>
               </form>
             )}
           </div>
