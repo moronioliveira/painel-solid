@@ -70,6 +70,8 @@ export default async function ClientPage(props: PageProps<"/clientes/[id]">) {
     db.select().from(conversionActions).where(eq(conversionActions.clientId, client.id)),
   ]);
   const reach = reachByCampaign(reachRows);
+  // Palavras de campanhas pausadas e sem gasto só poluem a tabela.
+  const pausedCampaigns = new Set(campaigns.filter((c) => c.status === "PAUSED").map((c) => c.campaignName));
   // Conversões gravadas só chegam pelo script novo; sem elas, o cliente ainda usa o antigo.
   const hasExtras = actionRows.length > 0;
   const saved = Object.fromEntries(results.map((r) => [r.month, { leads: r.leads, deals: r.deals, revenue: r.revenue }]));
@@ -204,7 +206,9 @@ export default async function ClientPage(props: PageProps<"/clientes/[id]">) {
           ) : hasExtras ? (
             <>
               <SearchTermsSection terms={searchTermSummary(termRows)} periodLabel={`de ${fullDate(period.from)} a ${fullDate(period.to)}`} />
-              <KeywordsSection keywords={keywordRows} />
+              <KeywordsSection
+                keywords={keywordRows.filter((k) => k.cost > 0 || k.clicks > 0 || !pausedCampaigns.has(k.campaignName))}
+              />
               <ConversionActionsSection actions={actionRows} />
             </>
           ) : (

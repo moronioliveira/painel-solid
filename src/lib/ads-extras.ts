@@ -58,6 +58,17 @@ export type TermSummary = TermRow & { wasted: boolean };
 /** Gasto mínimo sem nenhum contato para marcar o termo como candidato a negativa. */
 export const WASTE_MIN_COST = 10;
 
+/**
+ * Gasto mínimo para um termo contar como "sem contato": o maior entre o piso fixo e o que,
+ * em média, custa um contato neste período. Gastar menos que isso sem converter ainda é
+ * ruído (uma busca sem contato custa menos que um contato inteiro).
+ */
+export function wasteThreshold(rows: { cost: number; conversions: number }[]): number {
+  const cost = rows.reduce((a, r) => a + r.cost, 0);
+  const conversions = rows.reduce((a, r) => a + r.conversions, 0);
+  return Math.max(WASTE_MIN_COST, conversions > 0 ? Math.round((cost / conversions) * 100) / 100 : 0);
+}
+
 /** Soma por termo (sem diferenciar maiúsculas), ordena pelo gasto e marca o gasto sem contato. */
 export function searchTermSummary(rows: TermRow[]): TermSummary[] {
   const map = new Map<string, TermRow>();
@@ -72,8 +83,9 @@ export function searchTermSummary(rows: TermRow[]): TermSummary[] {
       prev.conversions += r.conversions;
     }
   }
+  const limit = wasteThreshold([...map.values()]);
   return [...map.values()]
-    .map((t) => ({ ...t, cost: Math.round(t.cost * 100) / 100, wasted: t.conversions === 0 && t.cost >= WASTE_MIN_COST }))
+    .map((t) => ({ ...t, cost: Math.round(t.cost * 100) / 100, wasted: t.conversions === 0 && t.cost >= limit }))
     .sort((a, b) => b.cost - a.cost || b.clicks - a.clicks);
 }
 
