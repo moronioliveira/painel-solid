@@ -19,7 +19,7 @@ export default async function AlertsPage() {
   return (
     <>
       <p className="eyebrow">O que precisa da sua atenção</p>
-      <h1 className="mt-2 text-[32px] leading-tight font-semibold sm:text-[40px]">Alertas</h1>
+      <h1 className="mt-2 text-[36px] leading-[1.05] font-semibold sm:text-[52px]">Alertas</h1>
       <p className="mt-1 text-sm text-ink-2">
         {alerts.length === 0
           ? "Nenhum alerta aberto. Todos os clientes estão dentro dos limites."

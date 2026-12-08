@@ -41,6 +41,8 @@ npm run usuario -- voce@email.com "uma senha com 10+ caracteres" "Seu Nome"
 | `npm run build` | Build de produção |
 | `npm run db:generate` | Gera uma migração depois de mudar `src/db/schema.ts` |
 | `npm run db:migrate` | Aplica as migrações no Postgres de produção |
+| `npm run plano -- email pro 2027-01-07` | Muda o plano de uma conta à mão (pago até a data; sem data = sem vencimento; `free` volta ao Grátis) |
+| `npm run stripe:setup` | Cria na Stripe os produtos e preços dos planos (só os que faltam) |
 
 ## Publicar (Vercel + Supabase)
 
@@ -65,6 +67,82 @@ painel precisa estar publicado para o envio diário funcionar.
 
 O caminho com Postgres de verdade foi testado aqui com um Postgres 16 local.
 A publicação na Vercel e no Supabase em si ainda não foi feita.
+
+## Planos e assinatura
+
+Os planos, preços e limites ficam em `src/lib/plans.ts` (fonte única da página de venda, da tela Conta e das travas).
+
+| | Grátis | Pro (R$ 59/mês) | Studio (R$ 129/mês) |
+|---|---|---|---|
+| Clientes ativos | 1 | 10 | 40 |
+| Relatório | mensal, com o selo do Painel Solid | mensal e de 30 dias, com logo, nome e cor próprios | igual ao Pro |
+| Histórico | 90 dias | tudo | tudo |
+| Bloqueio do link por falta de pagamento | não | sim | sim |
+| Termos de pesquisa, palavras-chave e medição | não | sim | sim |
+
+- Conta nova ganha 14 dias do Pro (`trial_ends_at`). Depois, cai no Grátis sem apagar nada.
+- Ao passar do limite (por exemplo, depois de cair para o Grátis), os clientes continuam guardados e visíveis;
+  só não dá para cadastrar nem reativar clientes até arquivar ou mudar de plano.
+- **Cobrança pela Stripe** (`src/lib/billing.ts`): "Assinar" abre o pagamento da Stripe; quem já assina vai para o
+  portal da Stripe (trocar de plano, atualizar cartão, faturas, cancelar). O webhook `/api/stripe/webhook` grava o plano
+  e o vencimento (fim do período pago). Pagamento atrasado vale até o início do período não pago; o plano tem 3 dias de
+  tolerância depois do vencimento. Sem `STRIPE_SECRET_KEY`, o botão usa os links manuais abaixo e o plano é liberado com
+  `npm run plano -- email@cliente.com pro AAAA-MM-DD`.
+- As contas que já existiam antes dos planos ficam no Studio, sem vencimento, com a marca Solid Solutions (migração 0006).
+
+| Variável | Para que serve |
+|---|---|
+| `STRIPE_SECRET_KEY` | chave secreta da Stripe (`sk_test_...` para testar, `sk_live_...` em produção) |
+| `STRIPE_WEBHOOK_SECRET` | segredo do webhook (`whsec_...`), mostrado ao cadastrar o endereço na Stripe |
+| `SIGNUP_OPEN` | `true` abre o cadastro para qualquer pessoa. Sem ela, o cadastro pede o código de `SIGNUP_INVITE_CODE` |
+| `CHECKOUT_URL_PRO`, `CHECKOUT_URL_STUDIO` | links de pagamento (https) dos botões "Assinar" |
+| `SALES_CONTACT_URL` | contato de vendas (https, por exemplo um link do WhatsApp), usado quando não há link de pagamento |
+
+### Um clique, um pagamento (idempotência)
+
+- Botões de ação usam `SubmitButton`: travam no primeiro clique e mostram o andamento.
+- Cada formulário que cria ou cobra leva um código único (`requestId`). No servidor, `claimOnce`
+  (`src/lib/idempotency.ts`, tabela `idempotency_keys`) deixa só o primeiro pedido executar; os repetidos recebem o
+  resultado do primeiro. Vale para assinar, cadastrar cliente, gerar chave, gerar link e registrar mês pago.
+- No checkout: chave de idempotência na Stripe, reaproveitamento do pagamento aberto do mesmo plano, expiração dos de
+  outro plano e, se já existe assinatura na Stripe (mesmo antes do aviso chegar), o botão leva ao portal em vez de cobrar de novo.
+- O webhook sincroniza a partir da versão atual da assinatura: aviso repetido ou fora de ordem dá o mesmo resultado.
+
+### Ligar a Stripe
+
+1. Na Stripe, copie a chave secreta (comece pelo modo de teste) para `STRIPE_SECRET_KEY` no `.env.local` e na Vercel.
+2. Rode `npm run stripe:setup`: cria os produtos e os preços mensais (R$ 59 e R$ 129) com as lookup keys
+   `painel_pro_mensal` e `painel_studio_mensal`. Repita com a chave real antes de vender.
+3. Em Desenvolvedores > Webhooks, cadastre `https://SEU-PAINEL/api/stripe/webhook` com os eventos
+   `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated` e
+   `customer.subscription.deleted`. Copie o segredo para `STRIPE_WEBHOOK_SECRET`.
+4. Em Configurações > Portal do cliente, salve a configuração do portal e libere troca entre os dois preços e cancelamento.
+
+A página de venda fica em `/site` e aparece em `/` para quem não está logado (`src/proxy.ts`).
+
+## E-mails
+
+Enviados pelo [Resend](https://resend.com) (`src/lib/email/`). Sem `RESEND_API_KEY`, no computador local os e-mails
+são gravados em `.data/emails/` para conferência; na Vercel sem a chave, não saem (e o log avisa).
+
+| E-mail | Quando | Só uma vez? |
+|---|---|---|
+| Boas-vindas com confirmação de e-mail | no cadastro (e pelo "Reenviar o link" do aviso no topo) | no máximo um por minuto |
+| Redefinir a senha | em "Esqueci a senha" | link vale 1 hora e uma vez; no máximo 1 por minuto e 3 por hora por e-mail |
+| Teste do Pro acabando | 3 dias antes do fim do teste, se não assinou | sim (`email_log`) |
+| Teste do Pro encerrado | no dia seguinte ao fim, se não assinou | sim |
+| Cobrança recusada | quando a assinatura fica `past_due` | um por período da assinatura |
+
+- Trocar a senha encerra as sessões abertas em outros aparelhos.
+- Os avisos de teste saem pela rotina diária `/api/cron/emails` (Vercel Cron, 9h de Brasília, em `vercel.json`),
+  protegida por `CRON_SECRET`.
+
+| Variável | Para que serve |
+|---|---|
+| `RESEND_API_KEY` | chave do Resend |
+| `EMAIL_FROM` | remetente, ex.: `Painel Solid <avisos@solidsolutionsdigital.com.br>` (domínio verificado no Resend) |
+| `CRON_SECRET` | segredo da rotina diária (a Vercel envia sozinha no cabeçalho) |
+| `APP_URL` | endereço público do painel, usado nos links dos e-mails |
 
 ## Como os dados entram
 
@@ -97,9 +175,9 @@ Para deixar os alertas mais ou menos sensíveis, mude `src/lib/alerts/thresholds
 
 ## Limites conhecidos desta versão
 
-- Login só com e-mail e senha, sem "esqueci a senha" (troque pelo `npm run usuario`).
-- O cadastro em `/cadastro` pede um código de convite, definido na variável `SIGNUP_INVITE_CODE`.
-  Sem essa variável o cadastro fica fechado (use `npm run usuario`). Cada conta tem área própria e vazia.
+- Login com e-mail e senha; "Esqueci a senha" manda um link por e-mail (também dá para trocar pelo `npm run usuario`).
+- O cadastro em `/cadastro` fica aberto com `SIGNUP_OPEN=true`; sem ela, pede o código de convite de `SIGNUP_INVITE_CODE`.
+  Sem nenhuma das duas, o cadastro fica fechado (use `npm run usuario`). Cada conta tem área própria e vazia.
   Há limite de 5 cadastros por hora por endereço de rede. Não há confirmação de e-mail.
 - Acesso do cliente ao link do relatório: em Configuração > Acesso do cliente dá para suspender na hora
   ou marcar "pago até" com dias de tolerância. Bloqueado (ou cliente arquivado), o link mostra só um aviso.

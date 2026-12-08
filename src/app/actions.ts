@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db";
-import { clients } from "@/db/schema";
+import { clients, workspaces } from "@/db/schema";
 import { syncAlerts } from "@/lib/alerts/sync";
 import { checkLogin, inviteMatches, signUp } from "@/lib/auth/login";
 import { createSession, destroySession, requireUser } from "@/lib/auth/session";
@@ -18,6 +18,20 @@ import { decodeCsv, parseAdsCsv, parseNumber } from "@/lib/csv";
 import { fullDate } from "@/lib/format";
 import { ingestForClient, ingestPayloadSchema } from "@/lib/ingest";
 import { generateIngestKey, generateReportToken } from "@/lib/keys";
+import { isHexColor, LOGO_MAX_BYTES, LOGO_TYPES } from "@/lib/brand";
+import { canAddClient, loadPlan, PLANS, signupOpen } from "@/lib/plans";
+import { createCheckout, createPortal, isPaidPlan, stripeEnabled } from "@/lib/billing";
+import { baseUrl } from "@/lib/base-url";
+import { claimOnce, finishOnce, releaseOnce } from "@/lib/idempotency";
+import { requestPasswordReset, resetPassword, sendVerification } from "@/lib/auth/recovery";
+import { LEGAL_VERSION } from "@/content/legal";
+import type { SessionUser } from "@/lib/auth/session";
+
+/** Plano que vale agora para quem está logado. */
+const planOf = async (user: SessionUser) => loadPlan(await getDb(), user.workspaceId, new Date(), todayInTz(user.timezone));
+
+const limitMessage = (max: number) =>
+  `Seu plano permite ${max} ${max === 1 ? "cliente ativo" : "clientes ativos"}. Arquive um cliente ou mude de plano em Conta.`;
 
 /** `values` devolve o que foi digitado, porque o React limpa o formulário depois de cada envio. */
 export type FormState = { error?: string; ok?: string; values?: Record<string, string> };
@@ -61,6 +75,7 @@ const SIGNUP_ERRORS = {
   weak_password: "A senha precisa de 10 a 200 caracteres.",
   email_taken: "Já existe uma conta com este e-mail. Use a tela de entrar.",
   rate_limited: "Muitos cadastros seguidos. Aguarde uma hora e tente de novo.",
+  terms_required: "Para criar a conta, marque que leu e aceita os Termos de uso e a Política de privacidade.",
 } as const;
 
 export async function signUpAction(_: FormState, fd: FormData): Promise<FormState> {
@@ -70,16 +85,25 @@ export async function signUpAction(_: FormState, fd: FormData): Promise<FormStat
   const raw = (field: string) => (typeof fd.get(field) === "string" ? (fd.get(field) as string) : "");
   const password = raw("password");
   const values = { name, workspaceName, email, invite: text(fd, "invite") };
+  // Cadastro aberto (SIGNUP_OPEN=true) ou só com o código de convite (SIGNUP_INVITE_CODE).
+  const open = signupOpen();
   const expected = process.env.SIGNUP_INVITE_CODE;
-  if (!expected?.trim()) return { error: "O cadastro está fechado. Peça acesso à Solid Solutions.", values };
+  if (!open && !expected?.trim()) return { error: "O cadastro está fechado no momento.", values };
   if (!name || !workspaceName || !email || !password) return { error: "Preencha todos os campos.", values };
-  if (!inviteMatches(text(fd, "invite"), expected)) return { error: "Código de convite inválido.", values };
+  if (!open && !inviteMatches(text(fd, "invite"), expected)) return { error: "Código de convite inválido.", values };
   if (password !== raw("passwordConfirm")) return { error: "As duas senhas não são iguais.", values };
   const h = await headers();
   const origin = h.get("x-real-ip") ?? h.get("x-forwarded-for")?.split(",")[0].trim() ?? "desconhecido";
   const db = await getDb();
-  const result = await signUp(db, { name, workspaceName, email, password }, origin);
+  const termsVersion = fd.get("acceptTerms") === "on" ? LEGAL_VERSION : null;
+  const result = await signUp(db, { name, workspaceName, email, password, termsVersion }, origin);
   if (!result.ok) return { error: SIGNUP_ERRORS[result.reason], values };
+  // Boas-vindas com o link de confirmação. Se o e-mail falhar, a conta funciona igual e a pessoa reenvia pelo painel.
+  try {
+    await sendVerification(db, result.userId);
+  } catch (err) {
+    console.error("Falha ao enviar a confirmação de e-mail", err);
+  }
   await createSession(result.userId);
   redirect("/");
 }
@@ -128,6 +152,16 @@ export async function saveClientAction(_: FormState, fd: FormData): Promise<Form
     return { values, ok: daily ? `Alterações salvas. Verba mensal calculada: R$ ${values.monthlyBudget}.` : "Alterações salvas." };
   }
 
+  const plan = await planOf(user);
+  if (!(await canAddClient(db, user.workspaceId, plan))) return { values, error: limitMessage(plan.features.maxClients) };
+
+  // Clique duplo em "Cadastrar" não cria o cliente duas vezes: o segundo pedido vai para o mesmo cliente.
+  const claim = await claimOnce(db, user.workspaceId, "novo-cliente", text(fd, "requestId"));
+  if (!claim.first) {
+    if (claim.result) redirect(`/clientes/${claim.result}/config`);
+    return { values, error: "Este cliente já está sendo cadastrado. Aguarde alguns segundos." };
+  }
+
   const k = generateIngestKey();
   const [created] = await db
     .insert(clients)
@@ -141,6 +175,7 @@ export async function saveClientAction(_: FormState, fd: FormData): Promise<Form
       reportToken: generateReportToken(),
     })
     .returning();
+  await finishOnce(db, claim.key, created.id);
   await flashKey(created.id, k.key);
   redirect(`/clientes/${created.id}/config`);
 }
@@ -150,6 +185,8 @@ export async function regenerateKeyAction(fd: FormData): Promise<void> {
   const db = await getDb();
   const client = await getClient(db, user.workspaceId, text(fd, "id"));
   if (!client) return;
+  // Clique duplo não gera duas chaves (a segunda invalidaria a que aparece na tela).
+  if (!(await claimOnce(db, user.workspaceId, "nova-chave", text(fd, "requestId"))).first) redirect(`/clientes/${client.id}/config#envio`);
   const k = generateIngestKey();
   await db.update(clients).set({ ingestKeyHash: k.hash, ingestKeyHint: k.hint }).where(eq(clients.id, client.id));
   await flashKey(client.id, k.key);
@@ -162,6 +199,7 @@ export async function regenerateReportLinkAction(fd: FormData): Promise<void> {
   const db = await getDb();
   const client = await getClient(db, user.workspaceId, text(fd, "id"));
   if (!client) return;
+  if (!(await claimOnce(db, user.workspaceId, "novo-link", text(fd, "requestId"))).first) redirect(`/clientes/${client.id}/config#relatorio`);
   await db.update(clients).set({ reportToken: generateReportToken() }).where(eq(clients.id, client.id));
   // Sem isto a tela continuaria mostrando o link antigo, que já não abre.
   revalidatePath("/", "layout");
@@ -174,6 +212,10 @@ export async function setActiveAction(fd: FormData): Promise<void> {
   const client = await getClient(db, user.workspaceId, text(fd, "id"));
   if (!client) return;
   const active = text(fd, "active") === "1";
+  if (active && !client.active) {
+    const plan = await planOf(user);
+    if (!(await canAddClient(db, user.workspaceId, plan))) redirect("/conta?limite=1#plano");
+  }
   await db.update(clients).set({ active }).where(eq(clients.id, client.id));
   revalidatePath("/", "layout");
   redirect(active ? `/clientes/${client.id}` : "/");
@@ -184,6 +226,7 @@ export async function saveAccessAction(_: FormState, fd: FormData): Promise<Form
   const db = await getDb();
   const client = await getClient(db, user.workspaceId, text(fd, "id"));
   if (!client) return { error: "Cliente não encontrado." };
+  if (!(await planOf(user)).features.accessControl) return { error: "O controle de acesso do cliente faz parte do plano Pro." };
   const paidRaw = text(fd, "paidUntil");
   const graceRaw = text(fd, "graceDays");
   const values = { paidUntil: paidRaw, graceDays: graceRaw };
@@ -201,6 +244,9 @@ export async function renewAccessAction(fd: FormData): Promise<void> {
   const db = await getDb();
   const client = await getClient(db, user.workspaceId, text(fd, "id"));
   if (!client) return;
+  if (!(await planOf(user)).features.accessControl) redirect("/conta#plano");
+  // Clique duplo registra um mês só, não dois.
+  if (!(await claimOnce(db, user.workspaceId, "renovar", text(fd, "requestId"))).first) redirect(`/clientes/${client.id}/config#acesso`);
   const today = todayInTz(user.timezone);
   const from = client.paidUntil && client.paidUntil >= today ? client.paidUntil : today;
   await db.update(clients).set({ paidUntil: addMonthsClamped(from, 1) }).where(eq(clients.id, client.id));
@@ -213,6 +259,7 @@ export async function setSuspendedAction(fd: FormData): Promise<void> {
   const db = await getDb();
   const client = await getClient(db, user.workspaceId, text(fd, "id"));
   if (!client) return;
+  if (!(await planOf(user)).features.accessControl) redirect("/conta#plano");
   await db.update(clients).set({ accessSuspended: text(fd, "suspended") === "1" }).where(eq(clients.id, client.id));
   revalidatePath("/", "layout");
   redirect(`/clientes/${client.id}/config#acesso`);
@@ -268,4 +315,104 @@ export async function saveResultAction(_: FormState, fd: FormData): Promise<Form
   revalidatePath("/", "layout");
   const cleared = leads == null && deals == null && revenue == null;
   return { values, ok: cleared ? "Resultado do mês apagado." : "Resultado salvo." };
+}
+
+/** Marca do relatório (planos pagos): nome, cor e logo. Logo vazio mantém o atual; "remover" apaga. */
+export async function saveBrandAction(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const plan = await planOf(user);
+  const values = { brandName: text(fd, "brandName"), brandColor: text(fd, "brandColor") };
+  if (!plan.features.ownBrand) return { values, error: `A marca própria no relatório faz parte do plano ${PLANS.pro.name}.` };
+  if (values.brandName.length > 80) return { values, error: "O nome pode ter até 80 caracteres." };
+  if (values.brandColor && !isHexColor(values.brandColor)) return { values, error: "Cor inválida. Use o seletor de cor." };
+
+  let brandLogo: string | null | undefined;
+  if (text(fd, "removeLogo") === "1") brandLogo = null;
+  const file = fd.get("logo");
+  if (file instanceof File && file.size > 0) {
+    if (!(LOGO_TYPES as readonly string[]).includes(file.type)) return { values, error: "Envie a logo em PNG, JPG ou WebP." };
+    if (file.size > LOGO_MAX_BYTES) return { values, error: "A logo precisa ter até 200 KB. Diminua o tamanho da imagem e tente de novo." };
+    brandLogo = `data:${file.type};base64,${Buffer.from(await file.arrayBuffer()).toString("base64")}`;
+  }
+
+  const db = await getDb();
+  await db
+    .update(workspaces)
+    .set({ brandName: values.brandName || null, brandColor: values.brandColor || null, ...(brandLogo !== undefined ? { brandLogo } : {}) })
+    .where(eq(workspaces.id, user.workspaceId));
+  revalidatePath("/", "layout");
+  return { values, ok: "Marca salva. Os relatórios dos seus clientes já mostram a mudança." };
+}
+
+/** Abre o pagamento da Stripe para assinar um plano. Quem já assina vai para o portal, onde troca de plano. */
+export async function startCheckoutAction(fd: FormData): Promise<void> {
+  const user = await requireUser();
+  const plan = text(fd, "plan");
+  if (!stripeEnabled() || !isPaidPlan(plan)) redirect("/conta#plano");
+  const db = await getDb();
+  const [ws] = await db.select().from(workspaces).where(eq(workspaces.id, user.workspaceId));
+  const url = await baseUrl();
+
+  // Um único pagamento por clique: o código do formulário só abre um checkout; repetido, leva ao mesmo endereço.
+  const claim = await claimOnce(db, ws.id, "checkout", text(fd, "requestId"));
+  if (!claim.first) redirect(claim.result ?? "/conta?pagamento=andamento#plano");
+
+  let target: string | null;
+  try {
+    const active = ws.stripeSubscriptionId && ["active", "trialing", "past_due"].includes(ws.stripeStatus ?? "");
+    target = active
+      ? await createPortal(db, { workspaceId: ws.id, baseUrl: url })
+      : await createCheckout(db, { workspaceId: ws.id, userId: user.id, plan, baseUrl: url });
+  } catch (err) {
+    // Falhou antes de abrir o pagamento: libera o código para a pessoa tentar de novo.
+    await releaseOnce(db, claim.key);
+    throw err;
+  }
+  await finishOnce(db, claim.key, target ?? "/conta#plano");
+  redirect(target ?? "/conta#plano");
+}
+
+/** Portal da Stripe: trocar de plano, atualizar o cartão, ver faturas ou cancelar. */
+export async function openBillingPortalAction(): Promise<void> {
+  const user = await requireUser();
+  if (!stripeEnabled()) redirect("/conta#plano");
+  const url = await createPortal(await getDb(), { workspaceId: user.workspaceId, baseUrl: await baseUrl() });
+  redirect(url ?? "/conta#plano");
+}
+
+const RESET_ERRORS = {
+  weak_password: "A senha precisa de 10 a 200 caracteres.",
+  mismatch: "As duas senhas não são iguais.",
+  invalid_link: "Este link venceu ou já foi usado. Peça um novo em Esqueci a senha.",
+} as const;
+
+/** Pede o link de troca de senha. A resposta é sempre a mesma, para não revelar quem tem conta. */
+export async function requestResetAction(_: FormState, fd: FormData): Promise<FormState> {
+  const email = text(fd, "email");
+  const values = { email };
+  if (!email) return { values, error: "Informe o e-mail da sua conta." };
+  const h = await headers();
+  const origin = h.get("x-real-ip") ?? h.get("x-forwarded-for")?.split(",")[0].trim() ?? "desconhecido";
+  const result = await requestPasswordReset(await getDb(), email, origin);
+  if (result === "send_failed") console.error("Não foi possível enviar o e-mail de troca de senha.");
+  return { values, ok: "Se existir uma conta com este e-mail, enviamos um link para criar uma senha nova. Ele vale por 1 hora; confira também a caixa de spam." };
+}
+
+/** Grava a senha nova pelo link do e-mail e já entra no painel. */
+export async function resetPasswordAction(_: FormState, fd: FormData): Promise<FormState> {
+  const raw = (name: string) => (typeof fd.get(name) === "string" ? (fd.get(name) as string) : "");
+  const result = await resetPassword(await getDb(), text(fd, "token"), raw("password"), raw("passwordConfirm"));
+  if (!result.ok) return { error: RESET_ERRORS[result.reason] };
+  await createSession(result.userId);
+  redirect("/");
+}
+
+/** Reenvia o link de confirmação de e-mail (no máximo um por minuto). */
+export async function resendVerificationAction(): Promise<FormState> {
+  const user = await requireUser();
+  const result = await sendVerification(await getDb(), user.id);
+  if (result === "already") return { ok: "O seu e-mail já está confirmado." };
+  if (result === "throttled") return { ok: "Acabamos de enviar o link. Aguarde um minuto antes de pedir de novo." };
+  if (result === "send_failed") return { error: "Não foi possível enviar agora. Tente de novo em alguns minutos." };
+  return { ok: `Enviamos o link para ${user.email}. Confira também a caixa de spam.` };
 }

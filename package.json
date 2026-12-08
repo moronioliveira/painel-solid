@@ -13,7 +13,9 @@
     "demo": "tsx scripts/demo.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "plano": "tsx scripts/plano.ts",
+    "stripe:setup": "tsx scripts/stripe-setup.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.16",
@@ -25,6 +27,7 @@
     "postgres": "^4.1.1",
     "react": "19.3.0",
     "react-dom": "19.3.0",
+    "stripe": "23.2.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

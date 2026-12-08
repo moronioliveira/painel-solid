@@ -38,6 +38,7 @@ export default function DemoPage() {
       reach={demo.reach}
       topTerms={demo.topTerms}
       today={todayInTz("America/Sao_Paulo")}
+      brand={{ name: "Solid Solutions", logo: "/simbolo-solid.png", color: null, poweredBy: false }}
       banner={
         <div className="no-print border-b border-line bg-surface">
           <div className="mx-auto flex max-w-[1120px] flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-3 text-sm sm:px-8">

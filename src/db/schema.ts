@@ -11,11 +11,28 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-/** Dono dos dados. Hoje só existe um; cada conta vendida no futuro vira um workspace. */
+/** Conta de um freelancer ou agência: dono dos dados, do plano e da marca do relatório. */
 export const workspaces = pgTable("workspaces", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
   timezone: text("timezone").notNull().default("America/Sao_Paulo"),
+  /** Plano assinado: free | pro | studio (ver src/lib/plans.ts). */
+  plan: text("plan").notNull().default("free"),
+  /** Último dia pago do plano. Vazio = sem vencimento (conta da casa ou ativada à mão sem prazo). */
+  planUntil: date("plan_until", { mode: "string" }),
+  /** Fim do teste grátis do Pro, dado no cadastro. */
+  trialEndsAt: timestamp("trial_ends_at", { withTimezone: true }),
+  /** Marca que aparece no relatório do cliente (planos pagos). Vazio = nome do workspace. */
+  brandName: text("brand_name"),
+  /** Cor da linha de destaque do relatório (#rrggbb). */
+  brandColor: text("brand_color"),
+  /** Logo do relatório: imagem em data URL (até 200 KB) ou caminho de arquivo do próprio painel. */
+  brandLogo: text("brand_logo"),
+  /** Cliente na Stripe (criado no primeiro checkout). */
+  stripeCustomerId: text("stripe_customer_id").unique(),
+  /** Assinatura atual na Stripe e o estado dela (active, past_due, canceled...). */
+  stripeSubscriptionId: text("stripe_subscription_id"),
+  stripeStatus: text("stripe_status"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -27,6 +44,13 @@ export const users = pgTable("users", {
   email: text("email").notNull().unique(),
   name: text("name").notNull(),
   passwordHash: text("password_hash").notNull(),
+  /** Quando a pessoa confirmou o e-mail pelo link. Vazio = ainda não confirmou. */
+  emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
+  /** Última troca de senha. Sessões abertas antes disso deixam de valer. */
+  passwordChangedAt: timestamp("password_changed_at", { withTimezone: true }),
+  /** Quando aceitou os termos de uso e a política de privacidade, e qual versão (LEGAL_VERSION). */
+  termsAcceptedAt: timestamp("terms_accepted_at", { withTimezone: true }),
+  termsVersion: text("terms_version"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -272,3 +296,51 @@ export const conversionActions = pgTable(
 );
 
 export type MonthlyResult = typeof monthlyResults.$inferSelect;
+
+/**
+ * Pedidos já atendidos, para que um clique duplo (ou um reenvio do formulário) não repita a ação.
+ * A chave vem do formulário; `result` guarda o que o primeiro pedido produziu (ex.: o endereço do pagamento).
+ */
+export const idempotencyKeys = pgTable(
+  "idempotency_keys",
+  {
+    key: text("key").primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    result: text("result"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("idempotency_keys_created_idx").on(t.createdAt)],
+);
+
+/**
+ * Links enviados por e-mail (redefinir senha, confirmar e-mail). Só o hash do código fica no banco;
+ * cada link vale uma vez e até expirar.
+ */
+export const emailTokens = pgTable(
+  "email_tokens",
+  {
+    tokenHash: text("token_hash").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** reset | verify */
+    purpose: text("purpose").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("email_tokens_user_idx").on(t.userId)],
+);
+
+/** E-mails automáticos já enviados. A chave única garante que cada aviso sai uma vez só. */
+export const emailLog = pgTable("email_log", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  workspaceId: uuid("workspace_id")
+    .notNull()
+    .references(() => workspaces.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(),
+  dedupeKey: text("dedupe_key").notNull().unique(),
+  sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
+});

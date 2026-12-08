@@ -11,6 +11,8 @@ import { todayInTz } from "@/lib/dates";
 import { brl, change, conv, cpl, dateTime, fullDate, monthLabel } from "@/lib/format";
 import { sumTotals } from "@/lib/metrics";
 import { loadOverview } from "@/lib/overview";
+import { loadPlan } from "@/lib/plans";
+import { SubmitButton } from "@/components/SubmitButton";
 
 const ORDER: Record<SignalLevel, number> = { critical: 0, warning: 1, ok: 2, nodata: 3 };
 
@@ -20,6 +22,17 @@ export default async function OverviewPage() {
   await syncAlerts(db, user.workspaceId);
   const today = todayInTz(user.timezone);
   const { period, rows, archived, expectedShare } = await loadOverview(db, user.workspaceId, today);
+  const plan = await loadPlan(db, user.workspaceId, new Date(), today);
+  const overLimit = rows.length > plan.features.maxClients;
+  const atLimit = rows.length >= plan.features.maxClients;
+  // Aviso de plano: teste acabando, plano vencido ou clientes acima do limite.
+  const planNotice = overLimit
+    ? `Você tem ${rows.length} clientes ativos e o plano ${plan.name} permite ${plan.features.maxClients}. Os dados continuam guardados; para cadastrar ou reativar clientes, arquive alguns ou mude de plano.`
+    : plan.lapsed
+      ? "O seu plano pago venceu e a conta voltou para o Grátis. Renove para recuperar a marca própria, o relatório de 30 dias e os outros recursos."
+      : plan.source === "trial" && plan.trialDaysLeft !== null && plan.trialDaysLeft <= 5
+        ? `O seu teste do Pro termina em ${plan.trialDaysLeft} ${plan.trialDaysLeft === 1 ? "dia" : "dias"}. Assine para continuar com a sua marca no relatório e mais de um cliente.`
+        : null;
 
   const withLevel = rows
     .map((r) => ({ ...r, level: levelFromAlerts(r.alerts, r.client.lastIngestAt !== null) }))
@@ -39,11 +52,24 @@ export default async function OverviewPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="eyebrow first-letter:uppercase">{monthLabel(today)} · dados até {fullDate(period.to)}</p>
-          <h1 className="mt-2 text-[32px] leading-tight font-semibold sm:text-[40px]">Visão geral</h1>
+          <h1 className="mt-2 text-[36px] leading-[1.05] font-semibold sm:text-[52px]">Visão geral</h1>
           <p className="mt-1 text-sm text-ink-2">Comparação com os {period.prevLabel}.</p>
         </div>
-        <Link href="/clientes/novo" className="btn btn-primary">Novo cliente</Link>
+        {atLimit ? (
+          <Link href="/conta#plano" className="btn btn-quiet" title="Limite de clientes do plano atingido">
+            Novo cliente <span className="rounded bg-brand/15 px-1.5 py-0.5 font-mono text-[10px] tracking-wider text-accent-ink uppercase">Limite</span>
+          </Link>
+        ) : (
+          <Link href="/clientes/novo" className="btn btn-primary">Novo cliente</Link>
+        )}
       </div>
+
+      {planNotice && (
+        <div className="panel mt-6 flex flex-wrap items-center justify-between gap-4 border-brand/40 px-5 py-4">
+          <p className="max-w-[80ch] text-sm leading-relaxed">{planNotice}</p>
+          <Link href="/conta#plano" className="btn btn-primary">Ver planos</Link>
+        </div>
+      )}
 
       {rows.length === 0 ? (
         <div className="panel mt-8 px-6 py-12 text-center">
@@ -55,23 +81,23 @@ export default async function OverviewPage() {
         </div>
       ) : (
         <>
-          <dl className="panel mt-6 grid divide-y divide-line sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-            <div className="px-5 py-4">
+          <dl className="mt-8 grid gap-4 sm:grid-cols-3">
+            <div className="panel px-6 py-5">
               <dt className="text-sm text-ink-2">Investido no mês</dt>
-              <dd className="num mt-1 font-display text-[28px] font-semibold tracking-tight">{brl(total.cost)}</dd>
+              <dd className="num mt-2 font-display text-[38px] leading-none font-semibold tracking-[-0.03em]">{brl(total.cost)}</dd>
               <dd className="mt-1 text-[13px]"><Delta value={change(total.cost, totalPrev.cost)} /></dd>
             </div>
-            <div className="px-5 py-4">
+            <div className="panel relative overflow-hidden border-brand/40 px-6 py-5 [background:radial-gradient(120%_120%_at_100%_0%,color-mix(in_oklab,var(--color-brand)_18%,transparent),transparent_60%),var(--color-surface)]">
               <dt className="text-sm text-ink-2">Conversões no mês</dt>
-              <dd className="num mt-1 font-display text-[28px] font-semibold tracking-tight">
+              <dd className="num mt-2 font-display text-[38px] leading-none font-semibold tracking-[-0.03em]">
                 {conv(total.conversions)}
                 {totalCpl !== null && <span className="ml-2 text-sm font-normal text-ink-2">a {brl(totalCpl)} cada</span>}
               </dd>
               <dd className="mt-1 text-[13px]"><Delta value={change(total.conversions, totalPrev.conversions)} goodWhen="up" /></dd>
             </div>
-            <div className="px-5 py-4">
+            <div className="panel px-6 py-5">
               <dt className="text-sm text-ink-2">Clientes que precisam de atenção</dt>
-              <dd className="num mt-1 font-display text-[28px] font-semibold tracking-tight">
+              <dd className="num mt-2 font-display text-[38px] leading-none font-semibold tracking-[-0.03em]">
                 {needAttention} <span className="text-sm font-normal text-ink-2">de {rows.length}</span>
               </dd>
               <dd className="mt-1 text-[13px]">
@@ -225,7 +251,7 @@ export default async function OverviewPage() {
                 <form action={setActiveAction}>
                   <input type="hidden" name="id" value={c.id} />
                   <input type="hidden" name="active" value="1" />
-                  <button type="submit" className="tap cursor-pointer px-1 underline underline-offset-4">Reativar</button>
+                  <SubmitButton className="tap cursor-pointer px-1 underline underline-offset-4" pendingLabel="Reativando…">Reativar</SubmitButton>
                 </form>
               </li>
             ))}

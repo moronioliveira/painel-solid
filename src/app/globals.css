@@ -1,69 +1,72 @@
 @import "tailwindcss";
-@import "@fontsource-variable/inter";
-
 /*
- * Visual do Painel Solid e do relatório do cliente:
- * Inter em tudo (leitura fácil no celular e números claros); a hierarquia vem do tamanho e do peso.
- * Laranja forte da Solid (#FF6B00) com moderação: só no botão principal e na linha da marca.
+ * Visual do Painel Solid, igual ao site da Solid Solutions:
+ * escuro, laranja e dourado, títulos em Space Grotesk, textos em Manrope e rótulos em IBM Plex Mono.
+ * O fundo do painel é "vivo": brilhos laranja e dourados que se movem devagar atrás das telas.
  *
- * Tema claro (padrão): o relatório do cliente (sempre claro, também vira PDF) e o painel.
- * Tema escuro (.theme-dark): opcional no painel e nas telas de entrar, pelo botão do topo.
+ * Tema escuro (.theme-dark): o padrão do painel e das telas de entrar.
+ * Tema claro (sem classe): o relatório do cliente (sempre claro, também vira PDF) e quem escolher o claro no topo.
  */
 @theme {
-  --font-sans: "Inter Variable", "Inter", "Helvetica Neue", Arial, sans-serif;
-  /* Mesma família dos textos: títulos e números grandes se destacam pelo tamanho e peso. */
-  --font-display: "Inter Variable", "Inter", "Helvetica Neue", Arial, sans-serif;
-  /* Só para código (script do Google Ads, chaves). */
-  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --font-sans: var(--font-manrope), "Manrope", "Helvetica Neue", Arial, sans-serif;
+  /* Títulos e números grandes. */
+  --font-display: var(--font-space-grotesk), "Space Grotesk", "Helvetica Neue", Arial, sans-serif;
+  /* Rótulos curtos (eyebrow), código do Google Ads e chaves. */
+  --font-mono: var(--font-plex-mono), "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
 
   /* Superfícies e tinta (tema claro) */
-  --color-canvas: #f4f4f1;
-  --color-surface: #fcfcfb;
-  --color-surface-2: #efeee9;
-  --color-ink: #0b0b0b;
-  --color-ink-2: #52514e;
-  --color-ink-3: #6f6e68;
-  --color-line: #e3e2dc;
-  --color-line-strong: #8f8d86;
+  --color-canvas: oklch(0.975 0.006 80);
+  --color-surface: oklch(0.995 0.002 80);
+  --color-surface-2: oklch(0.945 0.008 80);
+  --color-field: oklch(0.995 0.002 80);
+  --color-ink: oklch(0.18 0.003 80);
+  --color-ink-2: oklch(0.43 0.006 80);
+  --color-ink-3: oklch(0.52 0.006 80);
+  --color-line: oklch(0.9 0.006 80);
+  --color-line-strong: oklch(0.64 0.008 80);
 
-  /* Marca: o laranja forte da Solid (texto preto sobre ele: contraste 7:1). Distinto do amarelo de "Atenção". */
-  --color-brand: #ff6b00;
-  --color-brand-dark: #e05e00;
-  --color-on-brand: #000000;
+  /* Marca: o laranja e o dourado do site (texto escuro sobre o laranja). Distintos do amarelo de "Atenção". */
+  --color-brand: oklch(0.76 0.177 62);
+  --color-brand-dark: oklch(0.7 0.17 56);
+  --color-gold: oklch(0.85 0.16 85);
+  --color-on-brand: oklch(0.16 0.01 62);
+  /* Laranja usado como texto (rótulos, links de destaque) com contraste sobre o fundo. */
+  --color-accent-ink: oklch(0.52 0.15 52);
 
   /* Estado (sempre com ícone e texto, nunca só cor) */
   --color-good: #0ca30c;
   --color-good-ink: #006300;
-  --color-warning: #eda100;
-  --color-warning-ink: #8a5a00;
+  --color-warning: oklch(0.86 0.17 98);
+  --color-warning-ink: oklch(0.5 0.11 90);
   --color-critical: #d03b3b;
   --color-critical-ink: #a82828;
 
-  /* Lógica das cores dos gráficos (validadas, skill dataviz), igual no painel e no relatório:
-     azul = resultado (contatos, "apareceu"); laranja = dinheiro e verba (investido, verba usada, "faltou verba"). */
+  /* Gráficos (validados, skill dataviz): azul = resultado (contatos); laranja = dinheiro e verba. */
   --color-series-conv: #2a78d6;
   --color-series-cost: #eb6834;
   --color-series-track: #cde2fb;
   --color-series-cost-track: #f9d6c6;
 }
 
-/* Tema escuro opcional (contraste conferido: textos acima de 6:1, bordas de campo 3,4:1). */
+/* Tema escuro, o do site da Solid (contraste dos textos acima de 6:1). */
 .theme-dark {
   color-scheme: dark;
   --color-canvas: oklch(0.145 0.002 80);
-  --color-surface: oklch(0.18 0.002 80);
-  --color-surface-2: oklch(0.215 0.003 80);
+  --color-surface: oklch(0.19 0.004 70 / 0.86);
+  --color-surface-2: oklch(0.235 0.005 70);
+  --color-field: oklch(0.12 0.002 80 / 0.75);
   --color-ink: oklch(0.97 0.003 80);
-  --color-ink-2: oklch(0.78 0.006 80);
-  --color-ink-3: oklch(0.66 0.006 80);
-  --color-line: oklch(0.29 0.002 80);
-  --color-line-strong: oklch(0.52 0.004 80);
+  --color-ink-2: oklch(0.79 0.006 80);
+  --color-ink-3: oklch(0.67 0.006 80);
+  --color-line: oklch(0.97 0.003 80 / 0.1);
+  --color-line-strong: oklch(0.97 0.003 80 / 0.3);
+  --color-accent-ink: oklch(0.8 0.16 66);
   --color-good: #0ca30c;
   --color-good-ink: oklch(0.8 0.17 148);
-  --color-warning: #eda100;
-  --color-warning-ink: oklch(0.82 0.16 85);
+  --color-warning: oklch(0.88 0.17 98);
+  --color-warning-ink: oklch(0.88 0.15 98);
   --color-critical: #e66767;
-  --color-critical-ink: oklch(0.72 0.16 25);
+  --color-critical-ink: oklch(0.74 0.16 25);
   --color-series-conv: #3987e5;
   --color-series-cost: #d95926;
   --color-series-track: #1c3a5e;
@@ -78,21 +81,28 @@
 
 :root {
   color-scheme: light;
-  --brand-gradient: linear-gradient(100deg, #ff6b00 0%, #ff9a1f 55%, #ffd700 100%);
+  --brand-gradient: linear-gradient(100deg, var(--color-brand) 0%, var(--color-gold) 100%);
 }
 
 body {
   background: var(--color-canvas);
   color: var(--color-ink);
   font-family: var(--font-sans);
-  font-feature-settings: "cv11", "ss03";
 }
 
 h1,
 h2,
 h3 {
   font-family: var(--font-display);
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
+}
+
+/* Palavra de destaque em títulos, como no site ("geram clientes."). */
+.text-gradient {
+  background: var(--brand-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 /* Números de tabela e de indicador alinham em coluna. */
@@ -113,7 +123,7 @@ h3 {
 
 @layer components {
   .field {
-    @apply block w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-[15px] text-ink placeholder:text-ink-3;
+    @apply block w-full rounded-lg border border-line-strong bg-field px-3 py-2.5 text-[15px] text-ink transition-colors placeholder:text-ink-3 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30;
   }
   .label {
     @apply mb-1.5 block text-sm font-semibold text-ink;
@@ -122,33 +132,111 @@ h3 {
     @apply mt-1.5 text-[13px] leading-snug text-ink-2;
   }
   .btn {
-    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-10;
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-bold transition-[background,box-shadow,transform,color] duration-200 disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-10;
   }
   .btn-primary {
-    @apply bg-brand text-on-brand hover:bg-brand-dark;
+    @apply text-on-brand;
+    background: var(--brand-gradient);
+    box-shadow: 0 10px 28px -14px var(--color-brand), inset 0 1px 0 oklch(1 0 0 / 0.35);
+  }
+  .btn-primary:hover:not(:disabled) {
+    box-shadow: 0 14px 34px -12px var(--color-brand), inset 0 1px 0 oklch(1 0 0 / 0.35);
+    transform: translateY(-1px);
   }
   .btn-quiet {
-    @apply border border-line-strong bg-transparent text-ink hover:bg-surface-2;
+    @apply border border-line-strong bg-ink/[0.03] text-ink hover:border-ink/40 hover:bg-ink/[0.07];
   }
   .btn-danger {
     @apply border border-critical/60 bg-transparent text-critical-ink hover:bg-critical/10;
   }
+  /* Cartão de vidro: deixa o brilho do fundo aparecer de leve por trás. */
   .panel {
-    @apply rounded-lg border border-line bg-surface;
+    @apply rounded-2xl border border-line bg-surface;
+    box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.04), 0 24px 60px -40px oklch(0 0 0 / 0.55);
   }
   .th {
-    @apply px-3 py-2.5 text-left text-[13px] font-medium whitespace-nowrap text-ink-2;
+    @apply px-3 py-2.5 text-left text-[12px] font-semibold tracking-wide whitespace-nowrap text-ink-3 uppercase;
   }
   .td {
     @apply px-3 py-3 align-middle text-sm;
   }
-  /* Linha pequena de contexto acima do título (data, assunto). */
+  /* Rótulo acima do título, como no site: "01 / O QUE FAZEMOS". */
   .eyebrow {
-    @apply text-[13px] font-medium text-ink-3;
+    @apply font-mono text-[11.5px] font-medium tracking-[0.14em] text-accent-ink uppercase;
   }
   /* Área de toque confortável no celular sem mudar o visual no computador. */
   .tap {
     @apply inline-flex min-h-11 items-center sm:min-h-0;
+  }
+}
+
+/*
+ * Fundo vivo: brilhos grandes que se movem devagar, com a grade de prancheta do site por cima.
+ * Fica fixo atrás de tudo (quem usa precisa de "isolate" no contêiner).
+ */
+.vivid-bg {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--color-canvas);
+}
+.vivid-bg__glow {
+  position: absolute;
+  border-radius: 50%;
+  will-change: transform;
+}
+.vivid-bg__glow--a {
+  top: -28vmax;
+  right: -18vmax;
+  width: 72vmax;
+  height: 72vmax;
+  background: radial-gradient(circle, color-mix(in oklab, var(--color-brand) 44%, transparent) 0%, transparent 62%);
+  animation: vivid-drift-a 38s ease-in-out infinite alternate;
+}
+.vivid-bg__glow--b {
+  bottom: -34vmax;
+  left: -22vmax;
+  width: 78vmax;
+  height: 78vmax;
+  background: radial-gradient(circle, color-mix(in oklab, var(--color-gold) 20%, transparent) 0%, transparent 60%);
+  animation: vivid-drift-b 46s ease-in-out infinite alternate;
+}
+.vivid-bg__glow--c {
+  top: 30%;
+  left: 38%;
+  width: 46vmax;
+  height: 46vmax;
+  background: radial-gradient(circle, color-mix(in oklab, oklch(0.6 0.19 40) 26%, transparent) 0%, transparent 64%);
+  animation: vivid-drift-c 52s ease-in-out infinite alternate;
+}
+.vivid-bg__grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(color-mix(in oklab, var(--color-ink) 5%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in oklab, var(--color-ink) 5%, transparent) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse 80% 60% at 70% 0%, black, transparent 75%);
+}
+/* No tema claro o brilho é mais suave, para não brigar com tabelas e números. */
+:not(.theme-dark) > .vivid-bg .vivid-bg__glow {
+  opacity: 0.55;
+}
+@keyframes vivid-drift-a {
+  to { transform: translate3d(-14vmax, 10vmax, 0) scale(1.12); }
+}
+@keyframes vivid-drift-b {
+  to { transform: translate3d(16vmax, -8vmax, 0) scale(0.92); }
+}
+@keyframes vivid-drift-c {
+  0% { transform: translate3d(0, 0, 0) scale(0.9); }
+  to { transform: translate3d(-18vmax, -12vmax, 0) scale(1.15); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vivid-bg__glow {
+    animation: none;
   }
 }
 

@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { and, eq, gte, lt, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { loginAttempts, users, workspaces } from "@/db/schema";
+import { TRIAL_DAYS } from "../plans";
 import { hashPassword, MIN_PASSWORD, verifyPassword } from "./password";
 
 const WINDOW_MS = 15 * 60_000;
@@ -48,7 +49,7 @@ export async function upsertUser(
     return { created: false, userId: existing.id };
   }
   let [ws] = await db.select().from(workspaces).limit(1);
-  if (!ws) [ws] = await db.insert(workspaces).values({ name: input.workspaceName ?? "Solid Solutions" }).returning();
+  if (!ws) [ws] = await db.insert(workspaces).values({ name: input.workspaceName ?? "Minha agência" }).returning();
   const [user] = await db
     .insert(users)
     .values({ workspaceId: ws.id, email, name: input.name ?? email.split("@")[0], passwordHash })
@@ -61,7 +62,7 @@ const MAX_SIGNUPS = 5;
 
 export type SignUpResult =
   | { ok: true; userId: string }
-  | { ok: false; reason: "invalid_email" | "weak_password" | "missing_name" | "email_taken" | "rate_limited" };
+  | { ok: false; reason: "invalid_email" | "weak_password" | "missing_name" | "email_taken" | "rate_limited" | "terms_required" };
 
 /**
  * Cadastro pela tela: cria uma conta com workspace próprio (os dados de cada conta ficam separados).
@@ -69,7 +70,8 @@ export type SignUpResult =
  */
 export async function signUp(
   db: Db,
-  input: { name: string; email: string; password: string; workspaceName: string },
+  /** termsVersion: versão dos termos aceita na caixa do cadastro; null = não aceitou. */
+  input: { name: string; email: string; password: string; workspaceName: string; termsVersion: string | null },
   origin: string,
   now = new Date(),
 ): Promise<SignUpResult> {
@@ -77,6 +79,7 @@ export async function signUp(
   const name = input.name.trim().slice(0, 120);
   const workspaceName = input.workspaceName.trim().slice(0, 120) || name;
   if (!name) return { ok: false, reason: "missing_name" };
+  if (!input.termsVersion) return { ok: false, reason: "terms_required" };
   if (email.length > 320 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { ok: false, reason: "invalid_email" };
   if (input.password.length < MIN_PASSWORD || input.password.length > 200) return { ok: false, reason: "weak_password" };
 
@@ -93,8 +96,12 @@ export async function signUp(
   const passwordHash = await hashPassword(input.password);
   try {
     const userId = await db.transaction(async (tx) => {
-      const [ws] = await tx.insert(workspaces).values({ name: workspaceName }).returning();
-      const [user] = await tx.insert(users).values({ workspaceId: ws.id, email, name, passwordHash }).returning();
+      // Conta nova começa no grátis com o Pro liberado durante o teste.
+      const trialEndsAt = new Date(now.getTime() + TRIAL_DAYS * 86_400_000);
+      const [ws] = await tx.insert(workspaces).values({ name: workspaceName, trialEndsAt }).returning();
+      const [user] = await tx.insert(users)
+        .values({ workspaceId: ws.id, email, name, passwordHash, termsAcceptedAt: now, termsVersion: input.termsVersion })
+        .returning();
       return user.id;
     });
     await db.insert(loginAttempts).values({ email: key, createdAt: now });

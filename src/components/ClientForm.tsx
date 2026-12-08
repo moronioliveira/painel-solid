@@ -5,14 +5,18 @@ import { saveClientAction, type FormState } from "@/app/actions";
 
 export function ClientForm({
   client,
+  requestId,
 }: {
   client?: { id: string; name: string; monthlyBudget: number | null; targetCpl: number | null };
+  /** Código único do cadastro novo: um clique duplo não cria o cliente duas vezes. */
+  requestId?: string;
 }) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveClientAction, {});
   const money = (n: number | null | undefined) => (n == null ? "" : n.toLocaleString("pt-BR", { minimumFractionDigits: 2 }));
   return (
     <form action={action} className="max-w-lg space-y-5">
       {client && <input type="hidden" name="id" value={client.id} />}
+      {!client && requestId && <input type="hidden" name="requestId" value={requestId} />}
       <div>
         <label htmlFor="name" className="label">Nome do cliente</label>
         <input id="name" name="name" required minLength={2} maxLength={120} defaultValue={state.values?.name ?? client?.name} className="field" />

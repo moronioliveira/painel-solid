@@ -16,6 +16,10 @@ import { accessLabel, accessState } from "@/lib/access";
 import { getClient } from "@/lib/clients";
 import { todayInTz } from "@/lib/dates";
 import { hashKey } from "@/lib/keys";
+import { loadPlan } from "@/lib/plans";
+import { UpsellCard } from "@/components/UpsellCard";
+import { SubmitButton } from "@/components/SubmitButton";
+import { newRequestId } from "@/lib/idempotency";
 
 export const metadata: Metadata = { title: "Configuração do cliente" };
 
@@ -39,6 +43,7 @@ export default async function ClientConfigPage(props: PageProps<"/clientes/[id]/
   const reportUrl = `${url}/r/${client.reportToken}`;
   const access = accessLabel(accessState(client, todayInTz(user.timezone)));
   const accessIcon = access.tone === "muted" ? "nodata" : access.tone;
+  const plan = await loadPlan(db, user.workspaceId, new Date(), todayInTz(user.timezone));
 
   return (
     <>
@@ -46,7 +51,7 @@ export default async function ClientConfigPage(props: PageProps<"/clientes/[id]/
         <Link href="/" className="underline underline-offset-2">Visão geral</Link> /{" "}
         <Link href={`/clientes/${client.id}`} className="underline underline-offset-2">{client.name}</Link> / Configuração
       </nav>
-      <h1 className="mt-2 text-[28px] leading-tight font-semibold sm:text-[36px]">Configuração</h1>
+      <h1 className="mt-2 text-[30px] leading-[1.08] font-semibold sm:text-[44px]">Configuração</h1>
 
       <nav className="no-print sticky top-[59px] z-20 -mx-4 mt-6 overflow-x-auto border-y border-line bg-canvas/95 px-4 backdrop-blur sm:mx-0 sm:rounded-lg sm:border sm:px-2" aria-label="Seções da configuração">
         <ul className="flex gap-1 whitespace-nowrap text-sm font-semibold">
@@ -114,7 +119,8 @@ export default async function ClientConfigPage(props: PageProps<"/clientes/[id]/
           </ol>
           <form action={regenerateKeyAction} className="mt-5">
             <input type="hidden" name="id" value={client.id} />
-            <button type="submit" className="btn btn-quiet">Gerar chave nova</button>
+            <input type="hidden" name="requestId" value={newRequestId()} />
+            <SubmitButton pendingLabel="Gerando…">Gerar chave nova</SubmitButton>
           </form>
         </section>
 
@@ -138,7 +144,8 @@ export default async function ClientConfigPage(props: PageProps<"/clientes/[id]/
             <CopyButton text={reportUrl} label="Copiar link" />
             <form action={regenerateReportLinkAction}>
               <input type="hidden" name="id" value={client.id} />
-              <button type="submit" className="btn btn-quiet">Gerar link novo</button>
+              <input type="hidden" name="requestId" value={newRequestId()} />
+              <SubmitButton pendingLabel="Gerando…">Gerar link novo</SubmitButton>
             </form>
           </div>
         </section>
@@ -149,21 +156,33 @@ export default async function ClientConfigPage(props: PageProps<"/clientes/[id]/
             Controla se o link do relatório abre. Bloqueado, o link mostra só um aviso para falar com você, sem nenhum dado nem o nome do cliente.
             Ao liberar de novo, o mesmo link volta a funcionar.
           </p>
+          {!plan.features.accessControl ? (
+            <div className="mt-5">
+              <UpsellCard
+                title="Pause o relatório de quem atrasa o pagamento"
+                text="Marque até quando o cliente pagou e quantos dias de tolerância ele tem. Vencido, o link do relatório mostra só um aviso para falar com você, e volta a abrir quando você registra o pagamento."
+              />
+            </div>
+          ) : (
+          <>
           <p className="mt-4 flex items-center gap-2 text-sm font-medium">
             <SignalIcon level={accessIcon} /> {access.text}
           </p>
           <div className="mt-4 flex flex-wrap gap-3">
             <form action={renewAccessAction}>
               <input type="hidden" name="id" value={client.id} />
-              <button type="submit" className="btn btn-quiet">Registrar mais um mês pago</button>
+              <input type="hidden" name="requestId" value={newRequestId()} />
+              <SubmitButton pendingLabel="Registrando…">Registrar mais um mês pago</SubmitButton>
             </form>
             <form action={setSuspendedAction}>
               <input type="hidden" name="id" value={client.id} />
               <input type="hidden" name="suspended" value={client.accessSuspended ? "0" : "1"} />
-              <button type="submit" className="btn btn-quiet">{client.accessSuspended ? "Liberar acesso" : "Suspender acesso agora"}</button>
+              <SubmitButton pendingLabel="Salvando…">{client.accessSuspended ? "Liberar acesso" : "Suspender acesso agora"}</SubmitButton>
             </form>
           </div>
           <div className="mt-6"><AccessForm client={client} /></div>
+          </>
+          )}
         </section>
 
         {/* Área de cuidado: separada do resto, no fim. */}
@@ -177,7 +196,7 @@ export default async function ClientConfigPage(props: PageProps<"/clientes/[id]/
           <form action={setActiveAction} className="mt-3">
             <input type="hidden" name="id" value={client.id} />
             <input type="hidden" name="active" value={client.active ? "0" : "1"} />
-            <button type="submit" className={`btn ${client.active ? "btn-danger" : "btn-quiet"}`}>{client.active ? "Arquivar cliente" : "Reativar cliente"}</button>
+            <SubmitButton className={`btn ${client.active ? "btn-danger" : "btn-quiet"}`} pendingLabel="Salvando…">{client.active ? "Arquivar cliente" : "Reativar cliente"}</SubmitButton>
           </form>
         </section>
       </div>
