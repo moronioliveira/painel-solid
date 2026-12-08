@@ -4,7 +4,7 @@ import { createPgliteDb, type Db } from "@/db";
 import { clients, conversionActions, dailyMetrics, keywords, searchTerms, workspaces } from "@/db/schema";
 import { evaluateAlerts } from "@/lib/alerts/evaluate";
 import { buildAdsScript } from "@/lib/ads-script";
-import { reachByCampaign, reachSentence, searchTermSummary, topTermsSentence, weightedReach } from "@/lib/ads-extras";
+import { reachByCampaign, reachSentence, searchTermSummary, wasteThreshold, topTermsSentence, weightedReach } from "@/lib/ads-extras";
 import { ingestForClient, ingestPayloadSchema } from "@/lib/ingest";
 import { generateIngestKey, generateReportToken } from "@/lib/keys";
 
@@ -125,6 +125,15 @@ describe("termos de pesquisa", () => {
     expect(s[0]).toMatchObject({ term: "advogado trabalhista", cost: 20, conversions: 3, wasted: false });
     expect(s.find((t) => t.term === "curso de direito grátis")?.wasted).toBe(true);
     expect(s.find((t) => t.term === "fgts atrasado")?.wasted).toBe(false); // gasto pequeno demais para concluir
+  });
+  it("só marca como gasto sem contato o que passa do custo médio de um contato", () => {
+    const caro = [
+      { term: "rescisão indireta", impressions: 500, clicks: 49, cost: 43.78, conversions: 0 },
+      { term: "fgts atrasado", impressions: 80, clicks: 10, cost: 90, conversions: 3 },
+    ];
+    expect(wasteThreshold(caro)).toBe(44.59);
+    expect(searchTermSummary(caro).find((t) => t.term === "rescisão indireta")?.wasted).toBe(false);
+    expect(wasteThreshold([{ cost: 30, conversions: 0 }])).toBe(10);
   });
   it("frase com as buscas que mais trouxeram contatos", () => {
     expect(topTermsSentence(searchTermSummary(rows))).toBe('As buscas que mais trouxeram contatos foram "advogado trabalhista" e "rescisão indireta".');

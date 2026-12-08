@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { TermSummary } from "@/lib/ads-extras";
-import { WASTE_MIN_COST } from "@/lib/ads-extras";
+import { wasteThreshold } from "@/lib/ads-extras";
 import { brl, conv, fullDate, int } from "@/lib/format";
 
 const LEVEL: Record<string, { text: string; className: string }> = {
@@ -32,6 +32,7 @@ export function ScriptUpdateHint({ clientId }: { clientId: string }) {
 export function SearchTermsSection({ terms, periodLabel }: { terms: TermSummary[]; periodLabel: string }) {
   const wasted = terms.filter((t) => t.wasted);
   const wastedCost = wasted.reduce((a, t) => a + t.cost, 0);
+  const wasteLimit = wasteThreshold(terms);
   return (
     <section id="pesquisas" className="mt-12 scroll-mt-32">
       <h2 className="text-[22px] font-semibold">Termos de pesquisa</h2>
@@ -44,8 +45,8 @@ export function SearchTermsSection({ terms, periodLabel }: { terms: TermSummary[
         <>
           {wasted.length > 0 && (
             <p className="mb-3 max-w-[70ch] rounded-md border border-warning bg-warning/10 px-4 py-2.5 text-sm leading-relaxed">
-              <strong>{brl(wastedCost)}</strong> foram gastos em {wasted.length} {wasted.length === 1 ? "busca" : "buscas"} sem nenhuma conversão (pelo menos{" "}
-              {brl(WASTE_MIN_COST)} cada). Veja se vale adicionar como palavra negativa.
+              <strong>{brl(wastedCost)}</strong> foram gastos em {wasted.length} {wasted.length === 1 ? "busca" : "buscas"} sem nenhuma conversão (cada uma gastou pelo menos{" "}
+              {brl(wasteLimit)}, o que um contato custa em média). Veja se vale adicionar como palavra negativa.
             </p>
           )}
           <ul className="panel divide-y divide-line md:hidden">
