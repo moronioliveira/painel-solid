@@ -40,7 +40,7 @@ npm run usuario -- voce@email.com "uma senha com 10+ caracteres" "Seu Nome"
 | `npm run typecheck` / `npm run lint` | Conferência de tipos e de estilo |
 | `npm run build` | Build de produção |
 | `npm run db:generate` | Gera uma migração depois de mudar `src/db/schema.ts` |
-| `npm run db:migrate` | Aplica as migrações no Postgres de produção |
+| `npm run db:migrate` | Aplica as migrações no Postgres de produção. **Rode antes de juntar na main** |
 | `npm run plano -- email pro 2027-01-07` | Muda o plano de uma conta à mão (pago até a data; sem data = sem vencimento; `free` volta ao Grátis) |
 | `npm run stripe:setup` | Cria na Stripe os produtos e preços dos planos (só os que faltam) |
 
@@ -200,6 +200,11 @@ Para deixar os alertas mais ou menos sensíveis, mude `src/lib/alerts/thresholds
 - Quem tem o link do relatório vê todos os meses daquele cliente.
 
 ## Verificações automáticas
+
+- **Trava de migração na publicação** (`scripts/check-migrations.mjs`, roda no `npm run build`): no build de produção
+  da Vercel, confere se o banco já tem todas as migrações de `drizzle/`. Se faltar alguma, o build falha com a lista do
+  que falta e a versão no ar continua no ar. Fluxo: `npm run db:migrate` no banco de produção, depois junte na main.
+  Previews, CI e computador local não são afetados. Emergência: `SKIP_MIGRATION_CHECK=1` na Vercel pula a trava.
 
 - **A cada push e pull request** (`.github/workflows/ci.yml`): tipos, lint, testes e build. Se algo falhar,
   o commit fica com um X vermelho no GitHub; não junte na `main` enquanto estiver vermelho.
